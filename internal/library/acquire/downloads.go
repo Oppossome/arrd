@@ -18,7 +18,6 @@ import (
 	"generic-arr-project/internal/library/engine"
 	"generic-arr-project/internal/library/media"
 	"generic-arr-project/internal/library/settings"
-	"generic-arr-project/internal/release"
 	"generic-arr-project/internal/store/db"
 	"generic-arr-project/internal/torrent"
 )
@@ -127,6 +126,8 @@ type grabTarget struct {
 	seriesID   *int64
 	movieIDs   []int64
 	episodeIDs []int64
+	by         chooser
+	replace    bool // importing replaces files the items already have
 }
 
 // resolveRelease fetches what a release points at through the indexer's
@@ -156,36 +157,70 @@ func (s *Service) grab(ctx context.Context, target grabTarget, r ReleaseResult) 
 		}
 		return Download{}, fmt.Errorf("load indexer: %w", err)
 	}
-	dirs, err := s.settings.DownloadSettings(ctx)
-	if err != nil {
-		return Download{}, err
-	}
-
 	src, err := s.resolveRelease(ctx, ixRow, indexer.Release{
 		Title: r.Title, MagnetURI: r.MagnetURI, DownloadURL: r.DownloadURL, InfoHash: r.InfoHash,
 	})
 	if err != nil {
 		return Download{}, fmt.Errorf("fetch release from %s: %w", ixRow.Name, err)
 	}
+	return s.add(ctx, target, addition{title: r.Title, size: r.Size, source: src, indexerID: &ixRow.ID, from: ixRow.Name})
+}
+
+// addition is a release ready to be added to the engine.
+type addition struct {
+	title     string
+	size      int64
+	source    indexer.TorrentSource
+	indexerID *int64 // nil for the user's own release
+	from      string // where it came from, for the log
+}
+
+func (a addition) identify() (torrent.Identity, error) {
+	if a.source.Magnet != "" {
+		return torrent.IdentifyMagnet(a.source.Magnet)
+	}
+	return torrent.IdentifyTorrent(a.source.MetaInfo)
+}
+
+// add starts downloading a for target.
+func (s *Service) add(ctx context.Context, target grabTarget, a addition) (Download, error) {
+	id, err := a.identify()
+	if err != nil {
+		return Download{}, err
+	}
+	dirs, err := s.settings.DownloadSettings(ctx)
+	if err != nil {
+		return Download{}, err
+	}
+	earlier, err := s.replaceFailedRow(ctx, id.InfoHash, target.by)
+	if err != nil {
+		return Download{}, err
+	}
 	var out Download
 	err = s.engine.WithEngine(func(eng *torrent.Engine) error {
 		var err error
-		out, err = s.addAndRecord(ctx, eng, target, r, ixRow, dirs, src)
+		out, err = s.addAndRecord(ctx, eng, target, a, dirs, earlier)
 		return err
 	})
 	return out, err
 }
 
-// addAndRecord adds a resolved release to the engine and records it.
-func (s *Service) addAndRecord(ctx context.Context, eng *torrent.Engine, target grabTarget, r ReleaseResult, ixRow db.Indexer, dirs settings.DownloadSettings, src indexer.TorrentSource) (Download, error) {
+// addAndRecord adds a release to the engine and records it, in place of
+// earlier (nil: none), a failed download of the same torrent.
+func (s *Service) addAndRecord(ctx context.Context, eng *torrent.Engine, target grabTarget, a addition, dirs settings.DownloadSettings, earlier *db.Download) (Download, error) {
+	if earlier != nil {
+		if err := s.dropTorrent(ctx, eng, earlier.InfoHash); err != nil {
+			return Download{}, err
+		}
+	}
 	var dl *torrent.Download
 	var magnet *string
 	var err error
-	if src.Magnet != "" {
-		magnet = &src.Magnet
-		dl, err = eng.AddMagnet(src.Magnet, dirs.IncompleteDir)
+	if a.source.Magnet != "" {
+		magnet = &a.source.Magnet
+		dl, err = eng.AddMagnet(a.source.Magnet, dirs.IncompleteDir)
 	} else {
-		dl, err = eng.AddTorrentBytes(src.MetaInfo, dirs.IncompleteDir)
+		dl, err = eng.AddTorrentBytes(a.source.MetaInfo, dirs.IncompleteDir)
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "already in the engine") {
@@ -194,35 +229,26 @@ func (s *Service) addAndRecord(ctx context.Context, eng *torrent.Engine, target 
 		return Download{}, err
 	}
 
-	quality := release.Parse(r.Title).Quality()
-	ixID := ixRow.ID
 	var row db.Download
 	err = s.store.WithTx(ctx, func(q *db.Queries) error {
+		if earlier != nil {
+			if _, err := q.DeleteDownload(ctx, earlier.ID); err != nil {
+				return err
+			}
+		}
 		var err error
 		row, err = q.CreateDownload(ctx, db.CreateDownloadParams{
-			MovieID: target.movieID, SeriesID: target.seriesID, IndexerID: &ixID, InfoHash: dl.InfoHash(),
-			ReleaseTitle: r.Title, Quality: quality, Size: r.Size, Magnet: magnet, Metainfo: src.MetaInfo,
-			IncompleteDir: dirs.IncompleteDir, CompleteDir: dirs.CompleteDir,
+			MovieID: target.movieID, SeriesID: target.seriesID, IndexerID: a.indexerID, InfoHash: dl.InfoHash(),
+			ReleaseTitle: a.title, Quality: releaseQuality(a.title, dl.Files()), Size: a.size, Magnet: magnet, Metainfo: a.source.MetaInfo,
+			IncompleteDir: dirs.IncompleteDir, CompleteDir: dirs.CompleteDir, ReplaceExisting: target.replace,
 		})
 		if err != nil {
 			return err
 		}
-		for _, id := range target.movieIDs {
-			if err := q.AddDownloadItem(ctx, db.AddDownloadItemParams{DownloadID: row.ID, MovieID: &id}); err != nil {
-				return err
-			}
-		}
-		for _, id := range target.episodeIDs {
-			if err := q.AddDownloadItem(ctx, db.AddDownloadItemParams{DownloadID: row.ID, EpisodeID: &id}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return addItems(ctx, q, row.ID, target.items())
 	})
 	if err != nil {
-		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), removeTimeout)
-		defer cancel()
-		if rmErr := dl.Remove(rmCtx); rmErr != nil {
+		if rmErr := s.dropTorrent(context.WithoutCancel(ctx), eng, dl.InfoHash()); rmErr != nil {
 			s.log.Error().Str("info_hash", dl.InfoHash()).Err(rmErr).Msg("remove torrent after failed grab")
 		}
 		if apperr.IsUniqueViolation(err) {
@@ -230,10 +256,37 @@ func (s *Service) addAndRecord(ctx context.Context, eng *torrent.Engine, target 
 		}
 		return Download{}, fmt.Errorf("record download: %w", err)
 	}
-	s.log.Info().Str("release", r.Title).Str("indexer", ixRow.Name).Str("info_hash", row.InfoHash).
+	s.log.Info().Str("release", a.title).Str("from", a.from).Str("info_hash", row.InfoHash).
 		Int64("movie", deref(target.movieID)).Int64("series", deref(target.seriesID)).Int("episodes", len(target.episodeIDs)).Int("pack_movies", len(target.movieIDs)).
 		Msg("grabbed release")
 	return s.downloadFromRow(eng, row), nil
+}
+
+func addItems(ctx context.Context, q *db.Queries, downloadID int64, items []downloadItem) error {
+	for _, it := range items {
+		p := db.AddDownloadItemParams{DownloadID: downloadID}
+		if it.movie {
+			p.MovieID = &it.id
+		} else {
+			p.EpisodeID = &it.id
+		}
+		if err := q.AddDownloadItem(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropTorrent removes a torrent from the engine, if it is there, keeping
+// its data.
+func (s *Service) dropTorrent(ctx context.Context, eng *torrent.Engine, infoHash string) error {
+	dl, ok := eng.Get(infoHash)
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, removeTimeout)
+	defer cancel()
+	return dl.Remove(ctx)
 }
 
 // RemoveDownload stops a download and forgets it. With deleteData, the
@@ -250,21 +303,21 @@ func (s *Service) RemoveDownload(ctx context.Context, id int64, deleteData bool)
 }
 
 func (s *Service) removeDownload(ctx context.Context, rt *engine.Runtime, row db.Download, deleteData bool) error {
-	name := ""
+	name := "" // stays empty without metadata: there is no data either
+	if row.Metainfo != nil {
+		name, _ = torrentName(row.Metainfo)
+	}
 	if rt != nil {
 		if dl, ok := rt.Engine.Get(row.InfoHash); ok {
-			name = dl.Name()
-			rmCtx, cancel := context.WithTimeout(ctx, removeTimeout)
-			defer cancel()
-			if err := dl.Remove(rmCtx); err != nil {
+			if dl.HaveInfo() {
+				name = dl.Name()
+			}
+			if err := s.dropTorrent(ctx, rt.Engine, row.InfoHash); err != nil {
 				return err
 			}
 		}
 	}
-	if deleteData {
-		if name == "" && row.Metainfo != nil {
-			name, _ = torrentName(row.Metainfo)
-		}
+	if deleteData && (name != "" || row.Metainfo != nil) {
 		if err := deleteTorrentData(name, row.IncompleteDir, row.CompleteDir); err != nil {
 			return err
 		}
@@ -383,23 +436,35 @@ func exists(path string) bool {
 }
 
 // ProcessDownloads advances every download one step: saving metadata,
-// moving finished data to complete_dir, and importing. It is called
-// periodically by the scheduler.
+// moving finished data to complete_dir, and importing. Bad releases are
+// given up on and the next best is grabbed. It is called periodically by
+// the scheduler.
 func (s *Service) ProcessDownloads(ctx context.Context) error {
-	err := s.engine.WithEngine(func(eng *torrent.Engine) error { return s.processDownloads(ctx, eng) })
-	if s.engine.RuntimeError() != nil {
-		return nil // nothing to do without an engine; the scheduler retries the runtime
+	s.processMu.Lock()
+	defer s.processMu.Unlock()
+	var err error
+	s.engine.Inspect(func(rt *engine.Runtime, _ error) {
+		if rt != nil { // else nothing to do; the scheduler retries the runtime
+			err = s.processDownloads(ctx, rt.Engine, rt.Online())
+		}
+	})
+	// Grabbing locks the runtime itself, so it waits until here.
+	for _, r := range s.takeFailed() {
+		if searchErr := s.grabNextBest(ctx, r); searchErr != nil {
+			s.log.Warn().Int64("download", r.ID).Str("release", r.ReleaseTitle).Err(searchErr).Msg("find another release")
+		}
 	}
 	return err
 }
 
-func (s *Service) processDownloads(ctx context.Context, eng *torrent.Engine) error {
+func (s *Service) processDownloads(ctx context.Context, eng *torrent.Engine, online bool) error {
 	downloading, err := s.store.ListDownloadsByStatus(ctx, media.DownloadDownloading)
 	if err != nil {
 		return fmt.Errorf("list downloads: %w", err)
 	}
+	s.forgetStalls(downloading)
 	for _, r := range downloading {
-		if err := s.processDownloading(ctx, eng, r); err != nil {
+		if err := s.processDownloading(ctx, eng, r, online); err != nil {
 			s.log.Error().Int64("download", r.ID).Str("release", r.ReleaseTitle).Err(err).Msg("process download")
 			s.setDownloadError(ctx, r.ID, err)
 		}
@@ -414,29 +479,48 @@ func (s *Service) processDownloads(ctx context.Context, eng *torrent.Engine) err
 	return nil
 }
 
-func (s *Service) processDownloading(ctx context.Context, eng *torrent.Engine, r db.Download) error {
+func (s *Service) processDownloading(ctx context.Context, eng *torrent.Engine, r db.Download, online bool) error {
 	dl, ok := eng.Get(r.InfoHash)
 	if !ok {
 		s.log.Warn().Int64("download", r.ID).Msg("download missing from engine, re-adding")
 		return s.ensureInEngine(ctx, eng, r)
 	}
-	if !dl.HaveInfo() {
-		return nil
-	}
-	if r.Metainfo == nil {
-		raw, err := dl.MetaInfo()
-		if err != nil {
+	if dl.HaveInfo() && r.Metainfo == nil {
+		var err error
+		if r, err = s.saveMetadata(ctx, r, dl); err != nil {
 			return err
 		}
-		if err := s.store.SetDownloadMetainfo(ctx, db.SetDownloadMetainfoParams{ID: r.ID, Metainfo: raw}); err != nil {
-			return fmt.Errorf("save metainfo: %w", err)
-		}
-		r.Metainfo = raw
 	}
-	if !dl.Complete() {
-		return nil
+	if dl.Complete() {
+		return s.finishDownload(ctx, eng, r, dl)
 	}
-	return s.finishDownload(ctx, eng, r, dl)
+	err := s.checkStall(ctx, r, dl, online)
+	if bad := (*badReleaseError)(nil); errors.As(err, &bad) {
+		return s.failRelease(ctx, eng, r, bad)
+	}
+	return err
+}
+
+// saveMetadata stores the metadata a magnet link lacked. The user's own
+// release is renamed to what its torrent is called: until now it had the
+// link's name, if any.
+func (s *Service) saveMetadata(ctx context.Context, r db.Download, dl *torrent.Download) (db.Download, error) {
+	raw, err := dl.MetaInfo()
+	if err != nil {
+		return r, err
+	}
+	if err := s.store.SetDownloadMetainfo(ctx, db.SetDownloadMetainfoParams{ID: r.ID, Metainfo: raw}); err != nil {
+		return r, fmt.Errorf("save metainfo: %w", err)
+	}
+	r.Metainfo = raw
+	if !isOwn(r) {
+		return r, nil
+	}
+	r.ReleaseTitle, r.Quality, r.Size = dl.Name(), releaseQuality(dl.Name(), dl.Files()), dl.Progress().BytesTotal
+	if err := s.store.SetDownloadRelease(ctx, db.SetDownloadReleaseParams{ID: r.ID, ReleaseTitle: r.ReleaseTitle, Quality: r.Quality, Size: r.Size}); err != nil {
+		return r, fmt.Errorf("save release name: %w", err)
+	}
+	return r, nil
 }
 
 // finishDownload moves the data from incomplete_dir to complete_dir,
@@ -493,6 +577,7 @@ func (s *Service) setDownloadError(ctx context.Context, id int64, cause error) {
 }
 
 // maybeImport imports a completed download unless a recent attempt failed.
+// Problems that may pass are retried; a bad release is given up on.
 func (s *Service) maybeImport(ctx context.Context, eng *torrent.Engine, r db.Download) {
 	s.importMu.Lock()
 	next, waiting := s.importRetry[r.ID]
@@ -500,7 +585,11 @@ func (s *Service) maybeImport(ctx context.Context, eng *torrent.Engine, r db.Dow
 	if waiting && time.Now().Before(next) {
 		return
 	}
-	if err := s.importDownload(ctx, eng, r); err != nil {
+	err := s.importDownload(ctx, eng, r)
+	if bad := (*badReleaseError)(nil); errors.As(err, &bad) {
+		err = s.failRelease(ctx, eng, r, bad)
+	}
+	if err != nil {
 		s.log.Warn().Int64("download", r.ID).Str("release", r.ReleaseTitle).Dur("retry_in", importRetryDelay).Err(err).Msg("import failed, will retry")
 		s.setDownloadError(ctx, r.ID, fmt.Errorf("import: %w", err))
 		s.importMu.Lock()

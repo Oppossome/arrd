@@ -53,8 +53,8 @@ func (w episodesWant) evaluate(c release.Candidate, lim release.Limits) release.
 	return release.EvaluateEpisode(c, seriesTarget(w.series), w.want, lim)
 }
 
-func (w episodesWant) claim(ctx context.Context, info release.Info) (grabTarget, error) {
-	return w.s.claimEpisodes(ctx, w.series, info)
+func (w episodesWant) claim(ctx context.Context, info release.Info, by chooser) (grabTarget, error) {
+	return w.s.claimEpisodes(ctx, w.series, info, by)
 }
 
 // seriesPackWant is whole-series packs: multi-season and "Complete Series"
@@ -91,8 +91,8 @@ func (w seriesPackWant) evaluate(c release.Candidate, lim release.Limits) releas
 	return release.EvaluateSeriesPack(c, seriesTarget(w.series), w.want, lim)
 }
 
-func (w seriesPackWant) claim(ctx context.Context, info release.Info) (grabTarget, error) {
-	return w.s.claimEpisodes(ctx, w.series, info)
+func (w seriesPackWant) claim(ctx context.Context, info release.Info, by chooser) (grabTarget, error) {
+	return w.s.claimEpisodes(ctx, w.series, info, by)
 }
 
 // seriesWant builds a whole-series want from the library's episodes, or
@@ -172,10 +172,10 @@ func (s *Service) episodeWant(ctx context.Context, series db.Series, meta *metad
 }
 
 // claimEpisodes finds the episodes of series a TV release is expected to
-// contain, from its name: listed episodes, or every episode without a file
-// in the seasons a pack covers. Multi-season packs are not expected to
-// contain specials.
-func (s *Service) claimEpisodes(ctx context.Context, series db.Series, info release.Info) (grabTarget, error) {
+// contain, from its name: listed episodes, or every episode in the seasons
+// a pack covers, leaving out those with a file unless the user chose the
+// pack. Multi-season packs are not expected to contain specials.
+func (s *Service) claimEpisodes(ctx context.Context, series db.Series, info release.Info, by chooser) (grabTarget, error) {
 	if series.ID == 0 {
 		return grabTarget{}, fmt.Errorf("series %q is not in the library: %w", series.Title, apperr.ErrNotFound)
 	}
@@ -197,7 +197,7 @@ func (s *Service) claimEpisodes(ctx context.Context, series db.Series, info rele
 		if info.MultiSeason && e.Season == 0 || !info.Covers(int(e.Season), int(e.Episode)) {
 			continue
 		}
-		if !info.SeasonPack || e.FilePath == nil {
+		if !info.SeasonPack || e.FilePath == nil || by == byUser {
 			ids = append(ids, e.ID)
 		}
 	}
@@ -205,7 +205,7 @@ func (s *Service) claimEpisodes(ctx context.Context, series db.Series, info rele
 		return grabTarget{}, apperr.Invalid("title", "%q matches no episodes of this series that need a file", info.Raw)
 	}
 	id := series.ID
-	return grabTarget{seriesID: &id, episodeIDs: ids}, nil
+	return grabTarget{seriesID: &id, episodeIDs: ids, by: by, replace: by == byUser}, nil
 }
 
 func seriesTarget(s db.Series) release.SeriesTarget {
@@ -232,16 +232,20 @@ func seasonEpisodeCount(meta *metadata.Series, season int) int {
 	return -1
 }
 
-// autoSearchSeason grabs what a library season still needs. When the whole
+// isMonitored keeps the episodes a search the user starts is for.
+func isMonitored(e db.Episode) bool { return e.Monitored }
+
+// autoSearchSeason grabs what a library season still needs, of the
+// episodes include allows. When the whole
 // season has aired and at least two episodes are wanted, a season pack is
 // tried first; anything still missing is then searched episode by episode.
-func (s *Service) autoSearchSeason(ctx context.Context, seriesID int64, season int) (AutoSearchResult, error) {
+func (s *Service) autoSearchSeason(ctx context.Context, seriesID int64, season int, include func(db.Episode) bool) (AutoSearchResult, error) {
 	out := AutoSearchResult{Grabbed: []Download{}, Failures: []indexers.IndexerFailure{}}
 	series, err := s.store.GetSeries(ctx, seriesID)
 	if err != nil {
 		return out, apperr.NotFound(err, "series", seriesID)
 	}
-	wanted, fullyAired, err := s.wantedInSeason(ctx, seriesID, season)
+	wanted, fullyAired, err := s.wantedInSeason(ctx, seriesID, season, include)
 	if err != nil {
 		return out, err
 	}
@@ -263,7 +267,7 @@ func (s *Service) autoSearchSeason(ctx context.Context, seriesID int64, season i
 	for _, ep := range wanted {
 		// An earlier grab in this loop (e.g. a multi-episode release) may
 		// already cover this episode.
-		still, _, err := s.wantedInSeason(ctx, seriesID, season)
+		still, _, err := s.wantedInSeason(ctx, seriesID, season, include)
 		if err != nil {
 			return out, err
 		}
@@ -283,9 +287,10 @@ func (s *Service) autoSearchSeason(ctx context.Context, seriesID int64, season i
 	return out, nil
 }
 
-// wantedInSeason returns the season's wanted episodes, and whether every
+// wantedInSeason returns the season's aired episodes without a file or
+// active download that include allows, and whether every
 // episode of the season has aired.
-func (s *Service) wantedInSeason(ctx context.Context, seriesID int64, season int) ([]db.Episode, bool, error) {
+func (s *Service) wantedInSeason(ctx context.Context, seriesID int64, season int, include func(db.Episode) bool) ([]db.Episode, bool, error) {
 	eps, err := s.store.ListSeasonEpisodes(ctx, db.ListSeasonEpisodesParams{SeriesID: seriesID, Season: int64(season)})
 	if err != nil {
 		return nil, false, fmt.Errorf("list episodes: %w", err)
@@ -302,7 +307,7 @@ func (s *Service) wantedInSeason(ctx context.Context, seriesID int64, season int
 			fullyAired = false
 			continue
 		}
-		if e.Monitored && e.FilePath == nil && !active.Episodes[e.ID] {
+		if include(e) && e.FilePath == nil && !active.Episodes[e.ID] {
 			wanted = append(wanted, e)
 		}
 	}
@@ -319,13 +324,20 @@ func containsEpisode(eps []db.Episode, id int64) bool {
 }
 
 // SearchWantedEpisodes searches every season that has wanted episodes,
-// optionally limited to one series.
+// optionally limited to one series. Episodes left to the user after
+// failures are not wanted.
 func (s *Service) SearchWantedEpisodes(ctx context.Context, seriesID *int64) error {
-	_, err := s.searchWantedEpisodes(ctx, seriesID)
+	history, err := s.failureHistory(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.searchWantedEpisodes(ctx, seriesID, func(e db.Episode) bool {
+		return e.Monitored && !history.leftToUser(downloadItem{id: e.ID})
+	})
 	return err
 }
 
-func (s *Service) searchWantedEpisodes(ctx context.Context, seriesID *int64) (AutoSearchResult, error) {
+func (s *Service) searchWantedEpisodes(ctx context.Context, seriesID *int64, include func(db.Episode) bool) (AutoSearchResult, error) {
 	out := AutoSearchResult{Grabbed: []Download{}, Failures: []indexers.IndexerFailure{}}
 	wanted, err := s.store.ListWantedEpisodes(ctx, s.media.Today())
 	if err != nil {
@@ -351,7 +363,7 @@ func (s *Service) searchWantedEpisodes(ctx context.Context, seriesID *int64) (Au
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		res, err := s.autoSearchSeason(ctx, k.series, k.season)
+		res, err := s.autoSearchSeason(ctx, k.series, k.season, include)
 		if err != nil {
 			s.log.Warn().Int64("series", k.series).Int("season", k.season).Err(err).Msg("wanted season search")
 		}

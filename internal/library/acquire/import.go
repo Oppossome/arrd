@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 
 	"generic-arr-project/internal/importer"
@@ -18,6 +20,16 @@ type fileImport struct {
 	size       int64
 	movieID    int64   // a movie file
 	episodeIDs []int64 // an episode file (several for multi-episode files)
+	// replaces lists the files on record for those items. They are deleted
+	// once the new file is recorded.
+	replaces []string
+}
+
+// importPlan is what to do with a download's files.
+type importPlan struct {
+	files   []fileImport
+	skipped []string // why files were left out
+	have    bool     // some files hold only items that keep the file they have
 }
 
 // importDownload places the files of a completed download in the library:
@@ -39,29 +51,26 @@ func (s *Service) importDownload(ctx context.Context, eng *torrent.Engine, r db.
 	if err != nil {
 		return err
 	}
-	files := dl.Files()
-	candidates := make([]importer.File, len(files))
-	for i, f := range files {
-		candidates[i] = importer.File{Path: f.Path, Size: f.Size}
-	}
-
-	var plan []fileImport
-	var skipped []string
+	candidates := importerFiles(dl.Files())
+	var plan importPlan
 	if len(movies) > 0 {
-		plan, skipped, err = s.planMovies(ctx, r, candidates, movies)
+		plan, err = s.planMovies(ctx, r, candidates, movies)
 	} else {
-		plan, skipped, err = s.planEpisodes(ctx, r, candidates, episodes)
+		plan, err = s.planEpisodes(ctx, r, candidates, episodes)
 	}
 	if err != nil {
 		return err
 	}
-	if len(plan) == 0 {
-		return fmt.Errorf("no importable files (%s)", strings.Join(skipped, "; "))
+	if len(plan.files) == 0 {
+		if plan.have {
+			return s.failDownload(ctx, r.ID, errAlreadyInLibrary)
+		}
+		return badRelease("no usable video (%s)", strings.Join(plan.skipped, "; "))
 	}
-	if err := s.executeImport(ctx, dl, r, plan); err != nil {
+	if err := s.executeImport(ctx, dl, r, plan.files); err != nil {
 		return err
 	}
-	if missing := missingItems(plan, movies, episodes); len(missing) > 0 {
+	if missing := missingItems(plan.files, movies, episodes); len(missing) > 0 {
 		s.setDownloadError(ctx, r.ID, fmt.Errorf("imported, but these expected items were not in the download: %s", strings.Join(missing, ", ")))
 	}
 	return nil
@@ -69,7 +78,8 @@ func (s *Service) importDownload(ctx context.Context, eng *torrent.Engine, r db.
 
 // executeImport transfers every planned file, then records them together
 // so a failure part-way leaves the download "completed" and the whole
-// import is retried (Transfer is idempotent for files already placed).
+// import is retried (Transfer is idempotent for files already placed). The
+// files that were replaced are deleted last.
 func (s *Service) executeImport(ctx context.Context, dl *torrent.Download, r db.Download, plan []fileImport) error {
 	conf, err := s.settings.DownloadSettings(ctx)
 	if err != nil {
@@ -85,7 +95,11 @@ func (s *Service) executeImport(ctx context.Context, dl *torrent.Download, r db.
 		}
 	}
 	for _, p := range plan {
-		res, err := importer.Transfer(p.src, p.dst, mode)
+		place := importer.Transfer
+		if slices.Contains(p.replaces, p.dst) {
+			place = importer.Replace
+		}
+		res, err := place(p.src, p.dst, mode)
 		if err != nil {
 			return err
 		}
@@ -113,8 +127,45 @@ func (s *Service) executeImport(ctx context.Context, dl *torrent.Download, r db.
 		return fmt.Errorf("record import: %w", err)
 	}
 	s.log.Info().Str("release", r.ReleaseTitle).Int("files", len(plan)).Int64("download", r.ID).Str("method", string(mode)).Msg("imported download")
+	if err := s.deleteReplaced(ctx, plan); err != nil {
+		s.log.Error().Int64("download", r.ID).Err(err).Msg("delete replaced files")
+		s.setDownloadError(ctx, r.ID, fmt.Errorf("imported, but the old file is still there: %w", err))
+	}
 	s.notifier.LibraryChanged()
 	return nil
+}
+
+// deleteReplaced deletes the old files of imported items, except those that
+// another item still uses.
+func (s *Service) deleteReplaced(ctx context.Context, plan []fileImport) error {
+	var errs []error
+	for _, p := range plan {
+		for _, old := range p.replaces {
+			uses, err := s.store.CountFileUses(ctx, &old)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("check %s: %w", old, err))
+				continue
+			}
+			if uses > 0 || sameNameAndFile(old, p.dst) {
+				continue
+			}
+			if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// sameNameAndFile reports whether a and b are one file on a filesystem that
+// ignores case, so that deleting a would delete b.
+func sameNameAndFile(a, b string) bool {
+	if !strings.EqualFold(a, b) {
+		return false
+	}
+	aInfo, errA := os.Stat(a)
+	bInfo, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(aInfo, bInfo)
 }
 
 // missingItems names the expected items without a file that the import

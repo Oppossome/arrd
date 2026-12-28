@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"generic-arr-project/internal/importer"
@@ -34,43 +35,55 @@ func (rp *rootPaths) get(ctx context.Context, id int64) (string, error) {
 }
 
 // planMovies picks the file for each expected movie. A single movie takes
-// the largest video file whatever its name (and replaces any file the
-// movie already has). A pack's files are matched to movies by the title
-// and year in their names or folders, the largest file winning, and movies
-// that already have a file are left alone.
-func (s *Service) planMovies(ctx context.Context, r db.Download, files []importer.File, movies []db.Movie) ([]fileImport, []string, error) {
+// the largest video file whatever its name. A pack's files are matched to
+// movies by the title and year in their names or folders, the largest file
+// winning. Movies that have a file keep it unless r replaces files.
+func (s *Service) planMovies(ctx context.Context, r db.Download, files []importer.File, movies []db.Movie) (importPlan, error) {
 	roots := rootPaths{s: s}
 	place := func(m db.Movie, f importer.File) (fileImport, error) {
 		root, err := roots.get(ctx, m.RootFolderID)
 		if err != nil {
 			return fileImport{}, err
 		}
-		return fileImport{
+		p := fileImport{
 			src:  filepath.Join(r.CompleteDir, f.Path),
 			dst:  filepath.Join(root, importer.MovieFolder(m.Title, int(m.Year)), importer.MovieFileName(m.Title, int(m.Year), r.Quality, filepath.Ext(f.Path))),
 			size: f.Size, movieID: m.ID,
-		}, nil
+		}
+		if m.FilePath != nil {
+			p.replaces = []string{*m.FilePath}
+		}
+		return p, nil
 	}
+	keepsFile := func(m db.Movie) bool { return m.FilePath != nil && !r.ReplaceExisting }
 
 	if len(movies) == 1 {
 		pick, err := importer.PickMovieFile(files)
 		if err != nil {
-			return nil, nil, err
+			return importPlan{}, badRelease("no usable video: %v", err)
+		}
+		if keepsFile(movies[0]) {
+			return importPlan{have: true}, nil
 		}
 		p, err := place(movies[0], pick)
-		return []fileImport{p}, nil, err
+		return importPlan{files: []fileImport{p}}, err
 	}
 
 	byMovie := map[int64]fileImport{}
 	var order []int64
-	var skipped []string
-	for _, f := range importer.MovieFiles(files) {
+	var plan importPlan
+	videos := importer.MovieFiles(files)
+	if len(videos) == 0 {
+		return importPlan{}, badRelease("no usable video: no video file of at least 50 MiB in download")
+	}
+	for _, f := range videos {
 		movie, ok := movieForFile(f.Path, movies)
 		if !ok {
-			skipped = append(skipped, fmt.Sprintf("%s: matches no expected movie", f.Path))
+			plan.skipped = append(plan.skipped, fmt.Sprintf("%s: matches no expected movie", f.Path))
 			continue
 		}
-		if movie.FilePath != nil {
+		if keepsFile(movie) {
+			plan.have = true
 			continue
 		}
 		prev, seen := byMovie[movie.ID]
@@ -79,81 +92,137 @@ func (s *Service) planMovies(ctx context.Context, r db.Download, files []importe
 		}
 		p, err := place(movie, f)
 		if err != nil {
-			return nil, nil, err
+			return importPlan{}, err
 		}
 		if !seen {
 			order = append(order, movie.ID)
 		}
 		byMovie[movie.ID] = p
 	}
-	plan := make([]fileImport, 0, len(order))
 	for _, id := range order {
-		plan = append(plan, byMovie[id])
+		plan.files = append(plan.files, byMovie[id])
 	}
-	return plan, skipped, nil
+	return plan, nil
 }
 
 // planEpisodes maps each video file to episodes by its name, and places it
-// in its series' season folder. Episodes that already have a file are left
-// alone (no upgrades yet).
-func (s *Service) planEpisodes(ctx context.Context, r db.Download, files []importer.File, expected []db.Episode) ([]fileImport, []string, error) {
+// in its series' season folder. The user's own release for one episode is
+// that episode whatever its name. Episodes that have a file keep it, unless
+// r replaces files and is expected to contain them.
+func (s *Service) planEpisodes(ctx context.Context, r db.Download, files []importer.File, expected []db.Episode) (importPlan, error) {
 	seriesID := expected[0].SeriesID
 	series, err := s.store.GetSeries(ctx, seriesID)
 	if err != nil {
-		return nil, nil, apperr.NotFound(err, "series", seriesID)
+		return importPlan{}, apperr.NotFound(err, "series", seriesID)
 	}
 	roots := rootPaths{s: s}
 	root, err := roots.get(ctx, series.RootFolderID)
 	if err != nil {
-		return nil, nil, err
+		return importPlan{}, err
 	}
 	all, err := s.store.ListEpisodes(ctx, seriesID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list episodes: %w", err)
+		return importPlan{}, fmt.Errorf("list episodes: %w", err)
 	}
-	type episodeKey struct{ season, episode int }
-	byKey := make(map[episodeKey]db.Episode, len(all))
-	for _, e := range all {
-		byKey[episodeKey{int(e.Season), int(e.Episode)}] = e
+	videos := importer.VideoFiles(files)
+	if len(videos) == 0 {
+		return importPlan{}, badRelease("no usable video: no video file of at least 20 MiB in download")
 	}
 
-	videos := importer.VideoFiles(files)
-	releaseInfo := release.Parse(r.ReleaseTitle)
-	var plan []fileImport
-	var skipped []string
-	for _, f := range videos {
-		info := episodeInfoForFile(f.Path, releaseInfo, len(videos) == 1)
-		if !info.IsTV || info.SeasonPack || len(info.Episodes) == 0 {
-			skipped = append(skipped, fmt.Sprintf("%s: no episode number in name", f.Path))
-			continue
-		}
-		var eps []db.Episode
-		for _, n := range info.Episodes {
-			e, ok := byKey[episodeKey{info.Season, n}]
-			if !ok {
-				skipped = append(skipped, fmt.Sprintf("%s: S%02dE%02d is not a known episode", f.Path, info.Season, n))
-				eps = nil
-				break
-			}
-			eps = append(eps, e)
-		}
-		if eps == nil || allHaveFiles(eps) {
-			continue
-		}
-		ids := make([]int64, len(eps))
-		for i, e := range eps {
-			ids[i] = e.ID
-		}
-		plan = append(plan, fileImport{
-			src: filepath.Join(r.CompleteDir, f.Path),
-			dst: filepath.Join(root,
-				importer.SeriesFolder(series.Title, int(series.Year)),
-				importer.SeasonFolder(info.Season),
-				importer.EpisodeFileName(series.Title, info.Season, info.Episodes, eps[0].Title, r.Quality, filepath.Ext(f.Path))),
-			size: f.Size, episodeIDs: ids,
-		})
+	replaceable := map[int64]bool{}
+	for _, e := range expected {
+		replaceable[e.ID] = r.ReplaceExisting
 	}
-	return plan, skipped, nil
+	var plan importPlan
+	add := func(f importer.File, eps []db.Episode) {
+		p := episodeImport(r, f, root, series, eps, replaceable)
+		if len(p.episodeIDs) == 0 {
+			plan.have = true
+			return
+		}
+		plan.files = append(plan.files, p)
+	}
+
+	if isOwn(r) && len(expected) == 1 {
+		if f, ok := chosenEpisodeFile(videos, expected[0]); ok {
+			add(f, expected)
+			return plan, nil
+		}
+	}
+	releaseInfo := release.Parse(r.ReleaseTitle)
+	for _, f := range videos {
+		eps, why := episodesInFile(f.Path, episodeInfoForFile(f.Path, releaseInfo, len(videos) == 1), all)
+		if why != "" {
+			plan.skipped = append(plan.skipped, why)
+			continue
+		}
+		add(f, eps)
+	}
+	return plan, nil
+}
+
+// episodeImport places a file that holds eps, for those of them that have
+// no file or may have it replaced.
+func episodeImport(r db.Download, f importer.File, root string, series db.Series, eps []db.Episode, replaceable map[int64]bool) fileImport {
+	season := int(eps[0].Season)
+	numbers := make([]int, len(eps))
+	p := fileImport{src: filepath.Join(r.CompleteDir, f.Path), size: f.Size}
+	for i, e := range eps {
+		numbers[i] = int(e.Episode)
+		if e.FilePath != nil && !replaceable[e.ID] {
+			continue
+		}
+		p.episodeIDs = append(p.episodeIDs, e.ID)
+		if e.FilePath != nil && !slices.Contains(p.replaces, *e.FilePath) {
+			p.replaces = append(p.replaces, *e.FilePath)
+		}
+	}
+	p.dst = filepath.Join(root,
+		importer.SeriesFolder(series.Title, int(series.Year)),
+		importer.SeasonFolder(season),
+		importer.EpisodeFileName(series.Title, season, numbers, eps[0].Title, r.Quality, filepath.Ext(f.Path)))
+	return p
+}
+
+// episodesInFile looks up the episodes info names; why says what is wrong
+// if it names none or one that does not exist.
+func episodesInFile(path string, info release.Info, all []db.Episode) (eps []db.Episode, why string) {
+	if !info.IsTV || info.SeasonPack || len(info.Episodes) == 0 {
+		return nil, fmt.Sprintf("%s: no episode number in name", path)
+	}
+	for _, n := range info.Episodes {
+		i := slices.IndexFunc(all, func(e db.Episode) bool { return int(e.Season) == info.Season && int(e.Episode) == n })
+		if i < 0 {
+			return nil, fmt.Sprintf("%s: S%02dE%02d is not a known episode", path, info.Season, n)
+		}
+		eps = append(eps, all[i])
+	}
+	return eps, ""
+}
+
+// chosenEpisodeFile picks the file holding the episode the user chose for
+// their own release: the only video, else the largest one named as that
+// episode, else the largest one that names no episode at all.
+func chosenEpisodeFile(videos []importer.File, chosen db.Episode) (importer.File, bool) {
+	if len(videos) == 1 {
+		return videos[0], true
+	}
+	var named, unnamed importer.File
+	for _, f := range videos {
+		info := episodeInfoForFile(f.Path, release.Info{}, false)
+		switch {
+		case info.Covers(int(chosen.Season), int(chosen.Episode)):
+			if f.Size > named.Size {
+				named = f
+			}
+		case !info.IsTV && f.Size > unnamed.Size:
+			unnamed = f
+		}
+	}
+	if named.Path != "" {
+		return named, true
+	}
+	return unnamed, unnamed.Path != ""
 }
 
 // episodeInfoForFile finds season/episode numbers for a file: from its
@@ -170,15 +239,6 @@ func episodeInfoForFile(path string, releaseInfo release.Info, onlyFile bool) re
 		return releaseInfo
 	}
 	return release.Info{}
-}
-
-func allHaveFiles(eps []db.Episode) bool {
-	for _, e := range eps {
-		if e.FilePath == nil {
-			return false
-		}
-	}
-	return true
 }
 
 // movieForFile finds the expected movie a file holds, from its name, then

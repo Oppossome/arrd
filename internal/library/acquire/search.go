@@ -79,8 +79,8 @@ func textQuery(text string, ix indexers.Indexer, tv bool) (indexer.Query, bool) 
 }
 
 // rankReleases de-duplicates, evaluates and ranks search results, best
-// acceptable release first.
-func rankReleases(found []indexers.FoundRelease, failures []indexers.IndexerFailure, evaluate func(release.Candidate) release.Decision) SearchResult {
+// acceptable release first. Releases that failed before are not acceptable.
+func rankReleases(found []indexers.FoundRelease, failures []indexers.IndexerFailure, history failureHistory, evaluate func(release.Candidate) release.Decision) SearchResult {
 	ranked := make([]release.Ranked[ReleaseResult], 0, len(found))
 	seen := map[string]bool{}
 	for _, f := range found {
@@ -98,6 +98,10 @@ func rankReleases(found []indexers.FoundRelease, failures []indexers.IndexerFail
 		if int64(f.Seeders) < f.MinSeeders && d.Accepted {
 			d.Accepted = false
 			d.Rejects = append(d.Rejects, fmt.Sprintf("%d seeders is below the indexer minimum %d", f.Seeders, f.MinSeeders))
+		}
+		if why, failed := history.reason(f.InfoHash, f.Title, f.IndexerID); failed {
+			d.Accepted = false
+			d.Rejects = append(d.Rejects, "failed before: "+why)
 		}
 		item := ReleaseResult{
 			Title: f.Title, IndexerID: f.IndexerID, Indexer: f.Indexer, DownloadURL: f.DownloadURL,
@@ -126,4 +130,3 @@ func rankReleases(found []indexers.FoundRelease, failures []indexers.IndexerFail
 	}
 	return out
 }
-

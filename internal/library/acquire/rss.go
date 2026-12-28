@@ -57,7 +57,7 @@ func (s *Service) RSSSync(ctx context.Context) (RSSResult, error) {
 	// earlier grab in this pass.
 	grabbed := map[downloadItem]bool{}
 	for _, c := range candidates {
-		target, err := c.Item.want.claim(ctx, parsed(c.Item.release))
+		target, err := c.Item.want.claim(ctx, parsed(c.Item.release), byArrd)
 		if err != nil {
 			s.log.Warn().Str("release", c.Item.release.Title).Err(err).Msg("rss grab")
 			continue
@@ -114,8 +114,9 @@ func (t grabTarget) markIn(set map[downloadItem]bool) {
 // wantedMatcher matches feed releases against everything the library
 // wants: each wanted movie, and each season with wanted episodes.
 type wantedMatcher struct {
-	limits release.Limits
-	wants  []wanted
+	limits  release.Limits
+	history failureHistory
+	wants   []wanted
 }
 
 func (s *Service) newWantedMatcher(ctx context.Context) (*wantedMatcher, error) {
@@ -123,15 +124,22 @@ func (s *Service) newWantedMatcher(ctx context.Context) (*wantedMatcher, error) 
 	if err != nil {
 		return nil, err
 	}
-	m := &wantedMatcher{limits: q.Limits()}
+	history, err := s.failureHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := &wantedMatcher{limits: q.Limits(), history: history}
 	movies, err := s.store.ListWantedMovies(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list wanted movies: %w", err)
 	}
 	for _, mv := range movies {
+		if history.leftToUser(downloadItem{movie: true, id: mv.ID}) {
+			continue
+		}
 		m.wants = append(m.wants, movieWant{s: s, movie: mv})
 	}
-	seasons, err := s.wantedSeasons(ctx)
+	seasons, err := s.wantedSeasons(ctx, history)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +150,7 @@ func (s *Service) newWantedMatcher(ctx context.Context) (*wantedMatcher, error) 
 // wantedSeasons is a want per season with wanted episodes. A season pack
 // is accepted only once every episode of the season has aired and at
 // least two are wanted.
-func (s *Service) wantedSeasons(ctx context.Context) ([]wanted, error) {
+func (s *Service) wantedSeasons(ctx context.Context, history failureHistory) ([]wanted, error) {
 	today := s.media.Today()
 	wantedEps, err := s.store.ListWantedEpisodes(ctx, today)
 	if err != nil {
@@ -151,6 +159,9 @@ func (s *Service) wantedSeasons(ctx context.Context) ([]wanted, error) {
 	bySeries := map[int64]map[int][]db.Episode{}
 	var seriesOrder []int64
 	for _, e := range wantedEps {
+		if history.leftToUser(downloadItem{id: e.ID}) {
+			continue
+		}
 		if bySeries[e.SeriesID] == nil {
 			bySeries[e.SeriesID] = map[int][]db.Episode{}
 			seriesOrder = append(seriesOrder, e.SeriesID)
@@ -202,6 +213,9 @@ type rssCandidate struct {
 
 func (m *wantedMatcher) match(f indexers.FoundRelease) []release.Ranked[rssCandidate] {
 	if int64(f.Seeders) < f.MinSeeders {
+		return nil
+	}
+	if _, failed := m.history.reason(f.InfoHash, f.Title, f.IndexerID); failed {
 		return nil
 	}
 	info := release.Parse(f.Title)
