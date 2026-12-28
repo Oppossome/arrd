@@ -88,7 +88,7 @@ export function episodeTotals(s: Series): { have: number; aired: number; missing
 
 export function seriesItem(s: Series, download?: ItemDownload): LibraryItem {
 	const { have, aired, missing, upcoming } = episodeTotals(s);
-	const underWay = download?.kind === 'active' ? download.episodes : 0;
+	const underWay = (download?.kind === 'active' ? download.episodes : 0) + (download?.unmatched ?? 0);
 	return {
 		kind: 'series',
 		id: s.id,

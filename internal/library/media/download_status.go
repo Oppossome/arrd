@@ -9,3 +9,7 @@ const (
 	DownloadImported    = "imported"
 	DownloadFailed      = "failed"
 )
+
+// DownloadUnmatched is how a completed download is shown while its files
+// wait for the user to match them (downloads.needs_match).
+const DownloadUnmatched = "unmatched"

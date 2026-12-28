@@ -79,6 +79,9 @@ func (s *Service) downloadFromRow(eng *torrent.Engine, r db.Download) Download {
 		Quality: r.Quality, Size: r.Size, Status: r.Status, Error: r.Error, AddedAt: r.AddedAt,
 		CompletedAt: r.CompletedAt, ImportedAt: r.ImportedAt, Paused: r.Paused,
 	}
+	if r.Status == media.DownloadCompleted && r.NeedsMatch {
+		d.Status = media.DownloadUnmatched
+	}
 	if eng == nil {
 		return d
 	}

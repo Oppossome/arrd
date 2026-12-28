@@ -3,10 +3,10 @@
 	import { goto } from '$app/navigation';
 	import { Badge, Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
 	import { ConfirmDialog, ErrorMessage, MonitorToggle } from '#lib/components/molecules/index.js';
-	import { DOWNLOADS, LIBRARY } from '#lib/nav/links.js';
+	import { DOWNLOADS, LIBRARY, matchHref } from '#lib/nav/links.js';
 	import { formatBytes, timeAgo } from '#lib/utils/format.js';
 	import { queries, useMutation } from '#lib/api/query.js';
-	import { itemDownloads, needsAttention } from '#lib/domain/downloads.js';
+	import { itemDownloads, needsAttention, unmatchedDownloads } from '#lib/domain/downloads.js';
 	import { episodeTotals, seriesItem } from '#lib/domain/library.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
@@ -22,6 +22,7 @@
 	const queue = createQuery(() => queries.queue({ seriesId: id }));
 	const download = $derived(itemDownloads(queue.data ?? []).series.get(id));
 	const downloading = $derived(download?.kind === 'active' ? download.episodes : 0);
+	const toMatch = $derived(unmatchedDownloads(queue.data ?? []).at(0));
 	const failed = $derived(needsAttention(queue.data ?? []).length);
 	const monitor = useMutation('setSeriesMonitored');
 	const refresh = useMutation('refreshSeries');
@@ -51,13 +52,15 @@
 			{#if s.size_on_disk > 0}<Text size="sm" tone="muted" as="span">{formatBytes(s.size_on_disk)}</Text>{/if}
 			{#if downloading > 0}<Badge tone="info">{downloading} downloading</Badge>{/if}
 			{#if missing > 0}<Badge tone="warning">{missing} missing</Badge>{/if}
+			{#if toMatch}<Badge tone="warning">Needs matching</Badge>{/if}
 			{#if failed > 0}<Badge tone="danger">{failed} failed</Badge>{/if}
 			{#if !s.monitored}<Badge>Not monitored</Badge>{/if}
 			{#if s.status}<Text size="sm" tone="muted" as="span">{s.status}</Text>{/if}
 		</div>
 		<div class="actions">
+			{#if toMatch}<Button variant="primary" href={matchHref(toMatch.id)}>Match files…</Button>{/if}
 			{#if missing > 0}
-				<Button variant="primary" loading={search.isPending} onclick={() => getMissing(s.tmdb_id)}>
+				<Button variant={toMatch ? 'secondary' : 'primary'} loading={search.isPending} onclick={() => getMissing(s.tmdb_id)}>
 					<Icon name="download" />Get {missing} missing
 				</Button>
 			{:else if download?.kind === 'active'}

@@ -30,6 +30,8 @@ type importPlan struct {
 	files   []fileImport
 	skipped []string // why files were left out
 	have    bool     // some files hold only items that keep the file they have
+	toMatch int      // how many files the user must match before importing
+	videos  int      // how many files may be episodes
 }
 
 // importDownload places the files of a completed download in the library:
@@ -47,6 +49,9 @@ func (s *Service) importDownload(ctx context.Context, eng *torrent.Engine, r db.
 	if len(movies) == 0 && len(episodes) == 0 {
 		return s.failDownload(ctx, r.ID, errors.New("the movie or series was removed from the library; nothing to import into"))
 	}
+	if r.NeedsMatch {
+		return nil // until the user matches its files
+	}
 	dl, err := s.completedTorrent(ctx, eng, r)
 	if err != nil {
 		return err
@@ -56,10 +61,17 @@ func (s *Service) importDownload(ctx context.Context, eng *torrent.Engine, r db.
 	if len(movies) > 0 {
 		plan, err = s.planMovies(ctx, r, candidates, movies)
 	} else {
-		plan, err = s.planEpisodes(ctx, r, candidates, episodes)
+		var si seriesImport
+		if si, err = s.loadSeriesImport(ctx, r, candidates, episodes); err != nil {
+			return err
+		}
+		plan, err = planEpisodes(si)
 	}
 	if err != nil {
 		return err
+	}
+	if plan.toMatch > 0 {
+		return s.askForMatches(ctx, r, plan)
 	}
 	if len(plan.files) == 0 {
 		if plan.have {
@@ -67,10 +79,16 @@ func (s *Service) importDownload(ctx context.Context, eng *torrent.Engine, r db.
 		}
 		return badRelease("no usable video (%s)", strings.Join(plan.skipped, "; "))
 	}
-	if err := s.executeImport(ctx, dl, r, plan.files); err != nil {
+	return s.importFiles(ctx, dl, r, plan.files, movies, episodes)
+}
+
+// importFiles imports the planned files, and notes which of the expected
+// movies and episodes are still missing.
+func (s *Service) importFiles(ctx context.Context, dl *torrent.Download, r db.Download, files []fileImport, movies []db.Movie, episodes []db.Episode) error {
+	if err := s.executeImport(ctx, dl, r, files); err != nil {
 		return err
 	}
-	if missing := missingItems(plan.files, movies, episodes); len(missing) > 0 {
+	if missing := missingItems(files, movies, episodes); len(missing) > 0 {
 		s.setDownloadError(ctx, r.ID, fmt.Errorf("imported, but these expected items were not in the download: %s", strings.Join(missing, ", ")))
 	}
 	return nil

@@ -183,6 +183,41 @@ func (h *handlers) ListDownloadPeers(ctx context.Context, req apigen.ListDownloa
 	return apigen.ListDownloadPeers200JSONResponse(mapSlice(peers, toAPIPeer)), nil
 }
 
+func (h *handlers) ListDownloadFiles(ctx context.Context, req apigen.ListDownloadFilesRequestObject) (apigen.ListDownloadFilesResponseObject, error) {
+	out, err := h.svc.Acquire.FilesToMatch(ctx, req.ID)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.ListDownloadFiles200JSONResponse{
+		ReplacesFiles: out.ReplacesFiles,
+		Files:         mapSlice(out.Files, toAPIDownloadFile),
+	}, nil
+}
+
+func (h *handlers) ImportDownloadFiles(ctx context.Context, req apigen.ImportDownloadFilesRequestObject) (apigen.ImportDownloadFilesResponseObject, error) {
+	if err := h.svc.Acquire.ImportMatched(ctx, req.ID, mapSlice(req.Body.Files, fromAPIFilePick)); err != nil {
+		return nil, err
+	}
+	return apigen.ImportDownloadFiles204Response{}, nil
+}
+
+func toAPIDownloadFile(f acquire.DownloadFile) apigen.DownloadFile {
+	return apigen.DownloadFile{
+		Path:               f.Path,
+		Size:               f.Size,
+		Number:             f.Number,
+		EpisodeIds:         mapSlice(f.EpisodeIDs, identity[int64]),
+		MatchedBy:          optional(apigen.DownloadFileMatchedBy(f.MatchedBy)),
+		SuggestedEpisodeID: f.SuggestedEpisodeID,
+		Reason:             f.Reason,
+		LeftOut:            f.LeftOut,
+	}
+}
+
+func fromAPIFilePick(p apigen.DownloadFilePick) acquire.FilePick {
+	return acquire.FilePick{Path: p.Path, EpisodeIDs: p.EpisodeIds}
+}
+
 func (h *handlers) GetThroughput(ctx context.Context, _ apigen.GetThroughputRequestObject) (apigen.GetThroughputResponseObject, error) {
 	t, err := h.svc.Acquire.Throughput(ctx)
 	if err != nil {

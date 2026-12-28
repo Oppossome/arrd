@@ -49,6 +49,8 @@ export type UpdateSeriesRequest = Schemas['UpdateSeriesRequest'];
 
 export type Progress = Schemas['Progress'];
 export type Download = Schemas['Download'];
+export type DownloadFile = Schemas['DownloadFile'];
+export type DownloadImport = Schemas['DownloadImport'];
 export type CountryCount = Schemas['CountryCount'];
 export type Peer = Schemas['Peer'];
 export type Throughput = Schemas['Throughput'];

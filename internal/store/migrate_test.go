@@ -159,3 +159,31 @@ INSERT INTO episodes (id, series_id, season, episode, file_path) VALUES (31, 20,
 		t.Errorf("episodes without a size = %+v, %v", eps, err)
 	}
 }
+
+// TestUpgradeFromVersion4 checks that downloads from before 0005 do not
+// wait for the user, and that one that does stops waiting once imported.
+func TestUpgradeFromVersion4(t *testing.T) {
+	ctx := context.Background()
+	st, _ := upgradeFrom(t, 4, `
+INSERT INTO root_folders (id, media_type, path) VALUES (2, 'tv', '/t');
+INSERT INTO series (id, tmdb_id, title, root_folder_id) VALUES (20, 800001, 'Harbor Watch', 2);
+INSERT INTO downloads (id, series_id, info_hash, release_title, quality, magnet, incomplete_dir, complete_dir, status)
+VALUES (1, 20, 'aaaa', 'Harbor Watch', 'WEBDL-1080p', 'magnet:?a', '/i', '/c', 'completed');`)
+
+	if d, err := st.GetDownload(ctx, 1); err != nil || d.NeedsMatch {
+		t.Errorf("old download = %+v, %v", d, err)
+	}
+	why := "2 files"
+	if err := st.MarkDownloadNeedsMatch(ctx, db.MarkDownloadNeedsMatchParams{ID: 1, Error: &why}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.GetDownload(ctx, 1); err != nil || !d.NeedsMatch || d.Status != "completed" {
+		t.Errorf("waiting download = %+v, %v", d, err)
+	}
+	if err := st.MarkDownloadImported(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.GetDownload(ctx, 1); err != nil || d.NeedsMatch || d.Error != nil {
+		t.Errorf("imported download = %+v, %v", d, err)
+	}
+}

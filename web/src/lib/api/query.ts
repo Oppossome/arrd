@@ -132,6 +132,8 @@ export const keys = {
 		peers: (id: number) => ['queue', 'peers', id] as const,
 		throughput: ['queue', 'throughput'] as const
 	},
+	// Not under queue: only unmatched downloads have it, so importing one ends it.
+	downloadFiles: (id: number) => ['downloadFiles', id] as const,
 	settings: {
 		all: ['settings'] as const,
 		general: ['settings', 'general'] as const,
@@ -283,6 +285,13 @@ export const queries = {
 		queryFn: () => api.queue.peers(id),
 		staleTime: 0,
 		refetchInterval: 2_000
+	}),
+	// Read afresh each time the page opens, and not while the user works on it.
+	downloadFiles: (id: number) => ({
+		queryKey: keys.downloadFiles(id),
+		queryFn: () => api.queue.files(id),
+		staleTime: Infinity,
+		refetchOnMount: 'always' as const
 	}),
 	throughput: () => ({
 		queryKey: keys.queue.throughput,
@@ -465,6 +474,10 @@ export const mutations = {
 	removeDownload: (qc: QueryClient) => ({
 		mutationFn: (v: { id: number; deleteData: boolean }) => api.queue.remove(v.id, v.deleteData),
 		onSuccess: () => invalidate(qc, keys.queue.all, keys.movies.all, keys.series.all)
+	}),
+	importDownloadFiles: (qc: QueryClient) => ({
+		mutationFn: (v: { id: number; input: T.DownloadImport }) => api.queue.importFiles(v.id, v.input),
+		onSuccess: () => invalidate(qc, keys.queue.all, keys.series.all)
 	}),
 	pauseDownload: (qc: QueryClient) => ({
 		mutationFn: (id: number) => api.queue.pause(id),

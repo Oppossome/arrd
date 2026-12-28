@@ -77,6 +77,18 @@ describe('itemDownloads', () => {
 		expect(movies.has(3)).toBe(false);
 	});
 
+	it('counts the episodes in downloads whose files the user must match', () => {
+		const waiting = dl({ series_id: 7, status: 'unmatched', episodes: ['S01E01', 'S01E02'] });
+		expect(itemDownloads([waiting]).series.get(7)).toEqual({ kind: 'unmatched', unmatched: 2 });
+		expect(itemDownloads([waiting, dl({ series_id: 7, episodes: ['S02E01'] })]).series.get(7)).toMatchObject({
+			kind: 'active',
+			episodes: 1,
+			unmatched: 2
+		});
+		expect(pastDownloads([waiting])).toEqual([]);
+		expect(needsAttention([waiting])).toEqual([]);
+	});
+
 	it('prefers a running download over an older failure', () => {
 		const { movies } = itemDownloads([
 			dl({ movie_id: 1, status: 'failed', added_at: '2026-11-22T00:00:00Z' }),

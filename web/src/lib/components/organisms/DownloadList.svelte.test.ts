@@ -15,6 +15,18 @@ const library = {
 };
 
 describe('DownloadList', () => {
+	it('asks to match the files of a download arrd can’t read', async () => {
+		mockFetch({
+			...library,
+			...queue([download({ id: 9, series_id: 3, title: 'Harbor Watch', status: 'unmatched', error: '2 of 4 files need you.' })])
+		});
+		renderWithClient(DownloadList, { ondownload: vi.fn() });
+		const attention = await screen.findByRole('region', { name: 'Needs attention' });
+		expect(within(attention).getByText('2 of 4 files need you.')).toBeInTheDocument();
+		expect(within(attention).getByRole('link', { name: 'Match files of Harbor Watch' })).toHaveAttribute('href', '/downloads/9/match');
+		expect(screen.queryByRole('region', { name: 'History' })).not.toBeInTheDocument();
+	});
+
 	it('sorts downloads into active, failed and past', async () => {
 		mockFetch({
 			...library,
