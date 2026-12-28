@@ -78,3 +78,13 @@ func TestChosenEpisodeInNumberedBatch(t *testing.T) {
 		t.Errorf("chose %q, want %q", f.Path, files[1].Path)
 	}
 }
+
+// Files may go by another title that the release gives.
+func TestNumberAfterOtherTitle(t *testing.T) {
+	one := seasonEpisodes(1, 3)
+	files := []importer.File{{Path: "batch/[PIKA] Minato no Ban - 02 [1080p].mkv", Size: 1}, {Path: "batch/[PIKA] Minato no Ban - 03 [1080p].mkv", Size: 1}}
+	names := harborWatch("[PIKA] Harbor Watch | Minato no Ban [1080p]", files, one, one).names()
+	if got := matchedCode(names.match(files[0])); got != "S01E02" {
+		t.Errorf("matched %q, want S01E02", got)
+	}
+}
