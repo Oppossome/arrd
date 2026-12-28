@@ -3,9 +3,9 @@
 //
 // Changes live in sessionStorage: they carry from page to page and end with
 // the tab. Add ?reset to any page to start over. states.html lists the other
-// switches (?vpn=down, ?library=empty).
+// switches (?vpn=down, ?library=empty, ?files=unreadable).
 
-const STORE_KEY = 'arrd-mockup-3';
+const STORE_KEY = 'arrd-mockup-5';
 const query = new URLSearchParams(location.search);
 
 function initialState() {
@@ -33,15 +33,17 @@ const searching = new Set(); // targets being searched right now; not saved
 
 if (query.get('vpn')) state.vpnDown = query.get('vpn') === 'down';
 if (query.get('library') === 'empty') emptyLibrary();
+if (query.get('files') === 'unreadable') for (const d of state.downloads) if (d.files) d.files = unreadableFiles();
 save();
 // Drop the switches from the address, so a refresh doesn't undo what you did since.
-if (['reset', 'vpn', 'library'].some((key) => query.has(key))) {
-	for (const key of ['reset', 'vpn', 'library']) query.delete(key);
+const SWITCHES = ['reset', 'vpn', 'library', 'files'];
+if (SWITCHES.some((key) => query.has(key))) {
+	for (const key of SWITCHES) query.delete(key);
 	history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
 }
 
 function emptyLibrary() {
-	for (const t of [...state.movies, ...state.shows]) Object.assign(t, { owned: false, file: undefined, have: undefined });
+	for (const t of [...state.movies, ...state.shows]) Object.assign(t, { owned: false, file: undefined, have: undefined, also: undefined });
 	state.downloads = [];
 }
 
@@ -67,6 +69,7 @@ const download = (id) => state.downloads.find((d) => d.id === Number(id));
 /** The one definition of an active download: anything not finished or failed. */
 const isActive = (d) => ['queued', 'downloading', 'importing'].includes(d.status);
 const activeDownloads = () => state.downloads.filter(isActive);
+const unmatchedDownloads = () => state.downloads.filter((d) => d.status === 'unmatched');
 const failedDownloads = () => state.downloads.filter((d) => d.status === 'failed');
 const downloadsOf = (kind, item) => state.downloads.filter((d) => d.kind === kind && d.item === item.id);
 const isMoving = (d) => d.status === 'downloading' && !d.paused && !state.vpnDown;
@@ -75,19 +78,27 @@ const totalSpeed = (direction) => (state.vpnDown ? 0 : state.downloads.filter((d
 /** When something that isn't out yet will be; undefined once it is. */
 const releaseDate = (kind, item, season, episode) => (kind === 'movie' ? item.out : item.airs?.[season]?.[episode]);
 
+/** have counts a season's episodes from the first; also lists others, as '2:5'. */
+const hasEpisode = (show, season, episode) => episode <= (show.have?.[season] ?? 0) || Boolean(show.also?.includes(`${season}:${episode}`));
+
+/** Whether a show's download is expected to contain an episode. Without a list it is the whole show. */
+const contains = (d, season, episode) => !d.episodes || (d.season === season && d.episodes.includes(episode));
+
 /**
  * Status of a movie, or of one episode of a show:
- * none (not in library) | downloading | have | failed | upcoming (not out yet)
+ * none (not in library) | downloading | have | unmatched | failed | upcoming (not out yet)
  * | missing | unmonitored.
  * `download` is the active or failed download, if any. A file you have stays
  * "have" while its replacement downloads: nothing is lost until the import.
  */
 function statusOf(kind, item, season, episode) {
-	const matching = downloadsOf(kind, item).filter((d) => kind === 'movie' || (d.season === season && d.episodes.includes(episode)));
+	const matching = downloadsOf(kind, item).filter((d) => kind === 'movie' || contains(d, season, episode));
 	const active = matching.find(isActive);
-	if (kind === 'movie' ? item.file : episode <= (item.have?.[season] ?? 0)) return { status: 'have', download: active };
+	if (kind === 'movie' ? item.file : hasEpisode(item, season, episode)) return { status: 'have', download: active };
 	if (active) return { status: 'downloading', download: active };
 	if (!item.owned) return { status: 'none' };
+	const unmatched = !releaseDate(kind, item, season, episode) && matching.find((d) => d.status === 'unmatched');
+	if (unmatched) return { status: 'unmatched', download: unmatched };
 	const failed = matching.find((d) => d.status === 'failed');
 	if (failed) return { status: 'failed', download: failed };
 	if (releaseDate(kind, item, season, episode)) return { status: 'upcoming' };
@@ -114,7 +125,7 @@ const seasonNumbers = (show) => Array.from({ length: show.seasons }, (_, i) => i
  * many have been released: what "5 of 5" counts against.
  */
 function tally(kind, item, onlySeason) {
-	const counts = { total: 0, none: 0, downloading: 0, have: 0, failed: 0, missing: 0, unmonitored: 0, upcoming: 0, replacing: 0 };
+	const counts = { total: 0, none: 0, downloading: 0, have: 0, unmatched: 0, failed: 0, missing: 0, unmonitored: 0, upcoming: 0, replacing: 0 };
 	const add = (s) => {
 		counts[s.status]++;
 		counts.total++;
@@ -179,9 +190,9 @@ const missingEpisodes = (show, season) => episodeNumbers.filter((e) => !releaseD
 /* ---------- changing ---------- */
 
 const overlaps = (d, kind, item, season, episodes) =>
-	d.kind === kind && d.item === item.id && (kind === 'movie' || (d.season === season && d.episodes.some((e) => episodes.includes(e))));
+	d.kind === kind && d.item === item.id && (kind === 'movie' || episodes.some((e) => contains(d, season, e)));
 
-/** Starts a download, replacing any failed or active one for the same thing. */
+/** Starts a download, replacing any unfinished one for the same thing. */
 function addDownload({ kind, item, season, episodes, release, quality, size }) {
 	state.downloads = state.downloads.filter((d) => d.status === 'imported' || !overlaps(d, kind, item, season, episodes));
 	if (!item.owned) Object.assign(item, { owned: true, monitored: true, have: kind === 'show' ? {} : undefined });
@@ -307,8 +318,41 @@ function removeDownload(id) {
 
 function removeTitle(kind, item) {
 	state.downloads = state.downloads.filter((d) => !(d.kind === kind && d.item === item.id));
-	Object.assign(item, { owned: false, monitored: false, file: undefined, have: undefined, skip: undefined, only: undefined });
+	Object.assign(item, { owned: false, monitored: false, file: undefined, have: undefined, also: undefined, skip: undefined, only: undefined });
 	state.waiting = state.waiting.filter((t) => parseTarget(t).item !== item);
+	changed();
+}
+
+/**
+ * Sets what a file is. Files that arrd is unsure of follow it, by the numbers
+ * in their names, so one pick can settle a whole batch. Files after it follow
+ * up to your next pick; files before it only if they had no match. What you
+ * picked yourself, or arrd recognized by name, stays. Returns how many moved.
+ */
+function pickFile(d, index, pick) {
+	const file = d.files[index];
+	Object.assign(file, { pick, by: pick ? 'you' : undefined });
+	const show = find('show', d.item);
+	const episodes = seasonNumbers(show).flatMap((s) => episodeNumbers.filter((e) => !releaseDate('show', show, s, e)).map((e) => `${s}:${e}`));
+	const start = episodes.indexOf(pick);
+	if (start < 0 || !file.n) return 0;
+	const nextPick = Math.min(...d.files.filter((f) => f.by === 'you' && f.n > file.n).map((f) => f.n));
+	let moved = 0;
+	for (const f of d.files) {
+		if (!f.n || f === file || ['you', 'name'].includes(f.by) || (f.n < file.n ? f.pick : f.n >= nextPick)) continue;
+		const next = episodes[start + f.n - file.n] ?? '';
+		if (next !== f.pick) moved++;
+		Object.assign(f, { pick: next, by: next ? 'number' : undefined, why: next ? `Counted from file ${file.n}` : 'Its number is outside the show’s episodes' });
+	}
+	return moved;
+}
+
+/** Imports an unmatched download as the episodes ('season:episode') you gave its files. */
+function importMatched(d, picks) {
+	const show = find('show', d.item);
+	show.also = [...new Set([...(show.also ?? []), ...picks])];
+	Object.assign(d, { status: 'imported', when: 'Just now', files: undefined });
+	state.downloads = [d, ...state.downloads.filter((x) => x !== d)]; // newest first
 	changed();
 }
 
