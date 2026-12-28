@@ -129,8 +129,25 @@ type SeriesTarget struct {
 // MatchesSeries reports whether a release title names the series. Release
 // names sometimes carry the first-air year ("Show.2019.S01E01"), and a
 // year-like number may belong to the title itself ("Station.2087.S01E01"),
-// so both readings are tried.
+// so both readings are tried. A name that gives several titles needs only
+// one of them to match.
 func MatchesSeries(info Info, s SeriesTarget) (bool, string) {
+	ok, why := matchesSeriesTitle(info, s)
+	if ok {
+		return true, ""
+	}
+	for _, other := range info.others() {
+		if other.Year == 0 {
+			other.Year = info.Year
+		}
+		if ok, _ := matchesSeriesTitle(other, s); ok {
+			return true, ""
+		}
+	}
+	return false, why
+}
+
+func matchesSeriesTitle(info Info, s SeriesTarget) (bool, string) {
 	names := map[string]bool{NormalizeTitle(s.Title): true}
 	if s.OriginalTitle != "" {
 		names[NormalizeTitle(s.OriginalTitle)] = true

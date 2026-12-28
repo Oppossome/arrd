@@ -36,7 +36,7 @@ func (si seriesImport) names() episodeNames {
 	info := release.Parse(si.download.ReleaseTitle)
 	n := episodeNames{
 		release: info, only: len(si.videos) == 1, all: si.all,
-		titles: []string{si.series.Title, si.series.OriginalTitle, info.Title},
+		titles: append([]string{si.series.Title, si.series.OriginalTitle, info.Title}, info.OtherTitles()...),
 		called: map[string][]db.Episode{},
 	}
 	for _, e := range si.all {
