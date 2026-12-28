@@ -18,9 +18,7 @@ import (
 const (
 	// StaleAfter: a tunnel that renews its credentials and has had no
 	// WireGuard handshake for this long has been dropped by the server.
-	// (WireGuard re-handshakes at least every ~2.5 min with a 25 s
-	// keepalive and rejects sessions older than 3 min.)
-	StaleAfter = 4 * time.Minute
+	StaleAfter = vpn.StaleAfter
 )
 
 // VPNInput selects a provider and its settings. Secret values left empty
@@ -158,18 +156,11 @@ func (s *Service) VPNSettings(ctx context.Context) (VPNSettings, error) {
 
 // lastHandshake returns the newest handshake with any peer, or nil.
 func lastHandshake(tun *vpn.Tunnel) *time.Time {
-	peers, err := tun.Status()
-	if err != nil {
+	hs := tun.LastHandshake()
+	if hs.IsZero() {
 		return nil
 	}
-	var latest *time.Time
-	for _, p := range peers {
-		if !p.LastHandshake.IsZero() && (latest == nil || p.LastHandshake.After(*latest)) {
-			hs := p.LastHandshake
-			latest = &hs
-		}
-	}
-	return latest
+	return &hs
 }
 
 // VPNTest is the result of testing a VPN.

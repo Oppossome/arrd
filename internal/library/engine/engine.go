@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"generic-arr-project/internal/netx"
 	"generic-arr-project/internal/store"
@@ -39,6 +40,15 @@ func (rt *Runtime) tunnel() *vpn.Tunnel {
 		return nil
 	}
 	return rt.VPN.Tunnel
+}
+
+// Online reports whether downloads can currently make progress: the VPN
+// tunnel, if there is one, is up, and the engine reaches other peers.
+func (rt *Runtime) Online() bool {
+	if tun := rt.tunnel(); tun != nil && time.Since(tun.LastHandshake()) > vpn.StaleAfter {
+		return false
+	}
+	return rt.Engine.Online()
 }
 
 // Factory builds a Runtime. It must never fall back to the direct network
