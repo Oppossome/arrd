@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arrd backend architecture</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--bg: #ffffff;
+		--fg: #1c1f26;
+		--muted: #5b6270;
+		--border: #d9dde4;
+		--surface: #f5f7fa;
+		--accent: #2f6fdb;
+		--accent-soft: #e6eefc;
+		--warn-soft: #fff4e0;
+		--code-bg: #eef1f5;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--bg: #14171c;
+			--fg: #e4e7ec;
+			--muted: #9aa2b1;
+			--border: #2d333d;
+			--surface: #1b1f26;
+			--accent: #7aa7ff;
+			--accent-soft: #1d2a42;
+			--warn-soft: #3a2f1a;
+			--code-bg: #222731;
+		}
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		background: var(--bg);
+		color: var(--fg);
+		font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+	}
+	.page {
+		display: grid;
+		grid-template-columns: 14rem minmax(0, 1fr);
+		gap: 3rem;
+		max-width: 72rem;
+		margin: 0 auto;
+		padding: 2.5rem 1.5rem 5rem;
+	}
+	nav.toc {
+		position: sticky;
+		top: 1.5rem;
+		align-self: start;
+		font-size: 0.875rem;
+	}
+	nav.toc ol { margin: 0; padding-left: 1.2rem; }
+	nav.toc li { margin: 0.25rem 0; }
+	nav.toc a { color: var(--muted); text-decoration: none; }
+	nav.toc a:hover { color: var(--accent); }
+	main { min-width: 0; max-width: 50rem; }
+	h1 { font-size: 2rem; margin: 0 0 0.5rem; line-height: 1.2; }
+	h2 { font-size: 1.4rem; margin: 3rem 0 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+	h3 { font-size: 1.05rem; margin: 1.75rem 0 0.5rem; }
+	p, li { max-width: 46rem; }
+	.lede { font-size: 1.1rem; color: var(--muted); }
+	a { color: var(--accent); }
+	code {
+		font: 0.875em/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+		background: var(--code-bg);
+		padding: 0.1em 0.35em;
+		border-radius: 4px;
+	}
+	pre {
+		background: var(--code-bg);
+		padding: 1rem;
+		border-radius: 8px;
+		overflow-x: auto;
+		font-size: 0.85rem;
+		line-height: 1.5;
+	}
+	pre code { background: none; padding: 0; }
+	table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 1rem 0; }
+	th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
+	th { font-weight: 600; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+	td:first-child { white-space: nowrap; }
+	.callout {
+		background: var(--accent-soft);
+		border-left: 3px solid var(--accent);
+		padding: 0.75rem 1rem;
+		border-radius: 0 6px 6px 0;
+		margin: 1.25rem 0;
+	}
+	.callout.warn { background: var(--warn-soft); border-left-color: #d08a1a; }
+	.callout p { margin: 0.25rem 0; }
+
+	/* Layer diagram */
+	.layers { display: grid; gap: 0.5rem; margin: 1.5rem 0; }
+	.layer {
+		display: grid;
+		grid-template-columns: 9rem minmax(0, 1fr);
+		gap: 0.75rem;
+		align-items: center;
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface);
+	}
+	.layer-name { font-weight: 600; font-size: 0.85rem; }
+	.layer-name small { display: block; font-weight: 400; color: var(--muted); }
+	.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+	.chip {
+		font: 0.8rem ui-monospace, Menlo, Consolas, monospace;
+		padding: 0.25rem 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: var(--bg);
+	}
+	.chip.key { border-color: var(--accent); }
+	.arrow-down { text-align: center; color: var(--muted); font-size: 0.8rem; line-height: 1; }
+
+	/* Flow steps */
+	.flow { counter-reset: step; list-style: none; padding: 0; margin: 1rem 0; }
+	.flow > li {
+		counter-increment: step;
+		position: relative;
+		padding: 0 0 1rem 2.5rem;
+		border-left: 2px solid var(--border);
+		margin-left: 0.9rem;
+	}
+	.flow > li:last-child { border-left-color: transparent; padding-bottom: 0; }
+	.flow > li::before {
+		content: counter(step);
+		position: absolute;
+		left: -0.95rem;
+		top: 0;
+		width: 1.8rem;
+		height: 1.8rem;
+		border-radius: 50%;
+		background: var(--accent);
+		color: var(--bg);
+		font-size: 0.8rem;
+		font-weight: 700;
+		display: grid;
+		place-items: center;
+	}
+	.flow strong { display: block; }
+
+	@media (max-width: 52rem) {
+		.page { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+		nav.toc { position: static; }
+		.layer { grid-template-columns: minmax(0, 1fr); }
+	}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="toc" aria-label="Contents">
+	<ol>
+		<li><a href="#overview">Overview</a></li>
+		<li><a href="#layers">The layers</a></li>
+		<li><a href="#startup">Startup and shutdown</a></li>
+		<li><a href="#services">Library services</a></li>
+		<li><a href="#network">The network rule</a></li>
+		<li><a href="#lifecycle">A release, end to end</a></li>
+		<li><a href="#scheduler">Background jobs</a></li>
+		<li><a href="#http">HTTP API and auth</a></li>
+		<li><a href="#data">Data and storage</a></li>
+		<li><a href="#extending">Adding integrations</a></li>
+		<li><a href="#codegen">Generated code</a></li>
+		<li><a href="#testing">Testing</a></li>
+		<li><a href="#reading">Where to start reading</a></li>
+	</ol>
+</nav>
+
+<main>
+<h1>arrd backend architecture</h1>
+<p class="lede">A guide to how the Go side of arrd fits together: which packages exist, what each one owns, and how a movie goes from "added" to "in your library".</p>
+
+<h2 id="overview">1. Overview</h2>
+<p>arrd is <strong>one Go process</strong> that does what a Sonarr/Radarr + Prowlarr + torrent client stack would normally split across several programs. It searches indexers, downloads with a built-in torrent engine, imports the finished files into library folders and tells Plex or Jellyfin to rescan. The SvelteKit web UI is compiled into the binary (<code>web/embed.go</code>) and served by the same HTTP server as the JSON API.</p>
+<ul>
+	<li><strong>No config file.</strong> Only four startup options (<code>-data-dir</code>, <code>-listen</code>, <code>-definitions-dir</code>, <code>-log-level</code>). Everything else lives in SQLite and is set through onboarding or the settings API.</li>
+	<li><strong>No external services to run.</strong> The database is embedded SQLite (pure-Go <code>modernc.org/sqlite</code>), the torrent engine is <code>anacrolix/torrent</code>, and the VPN is a userspace WireGuard tunnel inside the process.</li>
+	<li><strong>One owner of the data dir.</strong> A lock file (<code>DATA-DIR/arrd.lock</code>) stops two servers from using the same data at once.</li>
+</ul>
+
+<h2 id="layers">2. The layers</h2>
+<p>Dependencies point downward. The HTTP layer only talks to <code>library</code>. The library services hold the application logic. Below them are self-contained building blocks that know nothing about arrd's database or HTTP API.</p>
+
+<div class="layers">
+	<div class="layer">
+		<div class="layer-name">Entry point<small>flags, logger</small></div>
+		<div class="chips"><span class="chip">cmd/arrd</span></div>
+	</div>
+	<div class="arrow-down">▼</div>
+	<div class="layer">
+		<div class="layer-name">Wiring<small>builds and runs everything</small></div>
+		<div class="chips"><span class="chip key">internal/app</span><span class="chip">internal/lan</span></div>
+	</div>
+	<div class="arrow-down">▼</div>
+	<div class="layer">
+		<div class="layer-name">Transport<small>REST API + web UI</small></div>
+		<div class="chips"><span class="chip key">internal/httpapi</span><span class="chip">httpapi/apigen (generated)</span></div>
+	</div>
+	<div class="arrow-down">▼</div>
+	<div class="layer">
+		<div class="layer-name">Application services<small>business logic</small></div>
+		<div class="chips">
+			<span class="chip key">library</span>
+			<span class="chip">auth</span><span class="chip">settings</span><span class="chip">engine</span><span class="chip">vpnconfig</span>
+			<span class="chip">indexers</span><span class="chip">media</span><span class="chip">tmdb</span><span class="chip key">acquire</span>
+			<span class="chip">mediaservers</span><span class="chip">setup</span><span class="chip">apperr</span>
+		</div>
+	</div>
+	<div class="arrow-down">▼</div>
+	<div class="layer">
+		<div class="layer-name">Building blocks<small>no DB, no HTTP API</small></div>
+		<div class="chips">
+			<span class="chip">torrent</span><span class="chip">vpn</span><span class="chip">vpn/provider</span><span class="chip">vpn/pia</span>
+			<span class="chip">indexer</span><span class="chip">release</span><span class="chip">importer</span><span class="chip">metadata</span>
+			<span class="chip">mediaserver</span><span class="chip">geoip</span><span class="chip">formspec</span>
+		</div>
+	</div>
+	<div class="arrow-down">▼</div>
+	<div class="layer">
+		<div class="layer-name">Foundations</div>
+		<div class="chips"><span class="chip key">store</span><span class="chip key">netx</span><span class="chip">closer</span></div>
+	</div>
+</div>
+
+<h2 id="startup">3. Startup and shutdown</h2>
+<p><code>cmd/arrd/main.go</code> only parses flags and builds the logger, then calls <code>app.Run</code> (or <code>app.Fetch</code> for the <code>arrd fetch &lt;magnet&gt;</code> debugging command). <code>app.Run</code> in <code>internal/app/app.go</code> is the best single file to read first:</p>
+<ol class="flow">
+	<li><strong>Lock the data dir</strong> so a second <code>arrd</code> on the same data fails fast.</li>
+	<li><strong>Open the store.</strong> Creates <code>arrd.db</code> with <code>0600</code> permissions (it holds API keys and VPN credentials) and applies the embedded migrations.</li>
+	<li><strong>Build the services</strong> with <code>library.New</code>, passing a <em>runtime factory</em> (<code>internal/app/network.go</code>) that knows how to bring up the VPN tunnel and the torrent engine.</li>
+	<li><strong><code>svc.Start</code></strong> loads auth state. If onboarding is done, it starts the engine. If the VPN is unreachable, the error is logged and the scheduler retries every minute. Startup doesn't fail.</li>
+	<li><strong>Setup token.</strong> If onboarding hasn't happened, a random one-time token is generated and printed in the log together with a <code>/setup?token=…</code> URL.</li>
+	<li><strong>HTTP server.</strong> <code>httpapi.New</code> builds the handler. The <em>exposer</em> binds the listen address, plus all interfaces and an mDNS <code>arrd.local</code> announcement if LAN access is on. A failure to start LAN access falls back to the plain listen address, so a network problem can't lock you out.</li>
+	<li><strong>Background goroutine:</strong> the scheduler (<code>svc.RunScheduler</code>).</li>
+	<li><strong>Shutdown</strong> on SIGINT/SIGTERM or HTTP server failure. The HTTP server gets 10 s to drain, then the deferred calls stop the engine (torrent traffic first, then the tunnel), close the DB and release the lock.</li>
+</ol>
+
+<h2 id="services">4. Library services</h2>
+<p><code>internal/library/service.go</code> builds every service in dependency order and gathers them in one <code>library.Services</code> struct, which the HTTP handlers and the scheduler use. Each service takes a <code>Deps</code> struct and validates required fields in its <code>New</code>.</p>
+
+<table>
+	<thead><tr><th>Service</th><th>Owns</th><th>Uses</th></tr></thead>
+	<tbody>
+		<tr><td><code>auth</code></td><td>Admin password, login sessions, API key, “is setup complete?”</td><td>store</td></tr>
+		<tr><td><code>settings</code></td><td>Download dirs, quality limits, general and network (LAN) settings, root folders</td><td>store, tmdb</td></tr>
+		<tr><td><code>engine</code></td><td>The running torrent engine + VPN tunnel (the <em>runtime</em>). Starts, swaps and stops it, and decides which network traffic uses</td><td>store, VPN provider registry</td></tr>
+		<tr><td><code>vpnconfig</code></td><td>Saving and testing the VPN config, checking the tunnel is alive, PIA port forwarding</td><td>store, engine</td></tr>
+		<tr><td><code>indexers</code></td><td>Configured indexers, the Cardigann definition catalogue, running searches</td><td>store, engine (for the network)</td></tr>
+		<tr><td><code>tmdb</code></td><td>Builds TMDB clients from the saved API key</td><td>store</td></tr>
+		<tr><td><code>media</code></td><td>Movies, series, episodes. TMDB discovery and recommendations, poster/backdrop cache</td><td>store, settings, tmdb, a <code>WantedSearcher</code></td></tr>
+		<tr><td><code>acquire</code></td><td>The core pipeline: search, decide, grab, track downloads, import, RSS sync, wanted search</td><td>store, engine, settings, indexers, media, geoip, mediaservers</td></tr>
+		<tr><td><code>mediaservers</code></td><td>Configured Plex/Jellyfin servers. Queues and sends rescan requests after imports</td><td>store, mediaserver registry</td></tr>
+		<tr><td><code>setup</code></td><td>Onboarding: validates and saves everything the wizard collects in one transaction</td><td>auth, settings, vpnconfig, indexers, engine</td></tr>
+		<tr><td><code>apperr</code></td><td>Error kinds (<code>ErrNotFound</code>, <code>ErrInvalidCredentials</code>, <code>ValidationError</code>, …) that <code>httpapi</code> maps to HTTP status codes</td><td>—</td></tr>
+	</tbody>
+</table>
+
+<div class="callout">
+	<p><strong>One cycle, broken on purpose.</strong> <code>media</code> needs to trigger a search when you add a title, but <code>acquire</code> depends on <code>media</code>. <code>library</code> passes media a small <code>wantedSearcher</code> adapter that calls <code>Acquire</code> lazily, so the packages don't import each other.</p>
+</div>
+
+<h3>The engine runtime</h3>
+<p><code>engine.Manager</code> holds a <code>Runtime</code> = torrent engine + optional VPN connection. Key rules:</p>
+<ul>
+	<li><strong><code>Apply</code></strong> rebuilds the runtime from saved settings (e.g. after the VPN config changes). It takes a write lock and closes the old engine first, because the piece database only allows one opener.</li>
+	<li><strong><code>WithEngine</code></strong> runs work under a read lock, so the engine is never swapped out underneath a grab or an import.</li>
+	<li><strong>Start hooks</strong> (<code>OnEngineStart</code>) run on each new engine. <code>acquire</code> registers one that re-adds every unfinished or seeding download.</li>
+	<li>If the runtime can't start, <code>RuntimeError()</code> says why. The UI shows it, and the scheduler calls <code>Retry</code> every minute.</li>
+</ul>
+
+<h2 id="network">5. The network rule: nothing leaks around the VPN</h2>
+<p>This is the most important design constraint in the backend. When a VPN is configured, <strong>all indexer and torrent traffic must go through the tunnel, and must fail rather than fall back to the host network</strong> if the tunnel is down.</p>
+<ul>
+	<li><code>internal/netx</code> defines a <code>Network</code> interface (dial, listen, resolve). Subsystems get exactly one <code>Network</code> and never import <code>net</code> to dial directly. Routing through the VPN is then a wiring decision, not something every package has to get right.</li>
+	<li><code>internal/vpn</code> implements <code>Network</code> as a userspace WireGuard tunnel (wireguard-go + gVisor netstack). It never touches the host routing table.</li>
+	<li><code>internal/torrent</code> wraps anacrolix/torrent so peers, DHT, uTP, trackers, webseeds and their DNS lookups all use the given <code>Network</code>.</li>
+	<li><code>internal/indexer</code> replaces cardigann-go's HTTP transport with one built on the indexer's <code>Network</code>. <code>TestNoRequestBypassesTransport</code> guards this, so re-audit it when bumping the library.</li>
+	<li><code>engine.Manager.TrafficNetwork()</code> picks the network: the tunnel if a VPN is saved (error if it's down), <code>netx.Direct{}</code> otherwise.</li>
+</ul>
+<div class="callout warn">
+	<p><strong>Deliberately on the host network:</strong> TMDB lookups, poster downloads, the GeoIP database, media-server rescans, PIA sign-in, and LAN mDNS. These use <code>Deps.Direct</code>. If you add outbound traffic, decide which side it belongs on and take the <code>Network</code> as a dependency. Don't use <code>http.DefaultClient</code>.</p>
+</div>
+
+<h3>VPN providers</h3>
+<p><code>vpn/provider</code> is a registry of providers that each turn saved settings into a running tunnel. Today there are two: <code>wireguard</code> (a static wg-quick config) and <code>pia</code> (signs in, registers a fresh key with a server, and re-registers whenever the tunnel restarts, with port forwarding). Both go through the same <code>Connect</code> path, so the engine doesn't care which one is in use.</p>
+
+<h2 id="lifecycle">6. A release, end to end</h2>
+<p>Here is what happens after a user adds a movie. TV follows the same path, with episode and season-pack matching added (<code>search_tv.go</code>, <code>search_series.go</code>, <code>import_tv.go</code>).</p>
+<ol class="flow">
+	<li><strong>Add</strong> — <code>media</code> fetches details from TMDB (<code>internal/metadata</code>), stores the movie as <em>wanted</em>, caches artwork, and asks the <code>WantedSearcher</code> to search.</li>
+	<li><strong>Search</strong> — <code>acquire</code> asks <code>indexers</code> to query every enabled indexer over the traffic network. Each indexer is a Cardigann YAML definition plus the user's settings, run by cardigann-go.</li>
+	<li><strong>Decide</strong> — <code>internal/release</code> parses each release name (title, year, quality, source, S/E numbers) and checks it against the target and quality limits. <code>release.Rank</code> orders the ones that pass.</li>
+	<li><strong>Grab</strong> — <code>acquire</code> fetches the .torrent or magnet through the indexer's signed-in session, adds it to the engine under <code>WithEngine</code>, and inserts a <code>downloads</code> row with status <code>downloading</code>.</li>
+	<li><strong>Track</strong> — every 5 s <code>ProcessDownloads</code> updates progress. When data is complete it is moved to the complete dir and the row becomes <code>completed</code>.</li>
+	<li><strong>Import</strong> — <code>internal/importer</code> picks the main video file and names it <code>Title (Year) [Quality].ext</code> in the root folder, by hardlink (copy across filesystems), copy or move. The row becomes <code>imported</code>. Hardlinks and copies keep seeding from the download dir.</li>
+	<li><strong>Notify</strong> — <code>acquire</code> calls <code>LibraryChanged()</code> on <code>mediaservers</code>, which queues a rescan without blocking. The queue is flushed every 30 s so a batch of imports causes one rescan per server.</li>
+</ol>
+<p>Download statuses (<code>library/media/download_status.go</code>): <code>downloading → completed → imported</code>, or <code>failed</code>. After a restart, <code>RestoreDownloads</code> re-adds rows to the new engine. A download whose data was moved before the status was saved (a crash in between) gets moved forward to <code>completed</code>.</p>
+
+<h2 id="scheduler">7. Background jobs</h2>
+<p><code>library/scheduler.go</code> runs jobs <strong>one at a time</strong> in a single loop, so a slow search never overlaps an import. The only exception is the GeoIP download, which has its own goroutine.</p>
+<table>
+	<thead><tr><th>Job</th><th>Every</th><th>Calls</th></tr></thead>
+	<tbody>
+		<tr><td>Process downloads</td><td>5 s</td><td><code>Acquire.ProcessDownloads</code> — progress, completion, import</td></tr>
+		<tr><td>Notify media servers</td><td>30 s</td><td><code>MediaServers.FlushPending</code></td></tr>
+		<tr><td>Check VPN</td><td>30 s</td><td><code>VPN.CheckVPN</code> — keep PIA tunnel and forwarded port alive</td></tr>
+		<tr><td>Retry runtime</td><td>1 min</td><td><code>Engine.Retry</code> if the engine failed to start</td></tr>
+		<tr><td>RSS sync</td><td>15 min</td><td><code>Acquire.RSSSync</code></td></tr>
+		<tr><td>Purge sessions</td><td>1 h</td><td><code>Auth.PurgeExpiredSessions</code></td></tr>
+		<tr><td>Refresh series</td><td>12 h</td><td><code>Media.RefreshAllSeries</code>, <code>BackfillBackdrops</code></td></tr>
+		<tr><td>Wanted search</td><td>6 h</td><td><code>SearchWantedMovies</code>, <code>SearchWantedEpisodes</code></td></tr>
+		<tr><td>GeoIP update</td><td>24 h</td><td><code>geoip.DB.Update</code> (own goroutine)</td></tr>
+	</tbody>
+</table>
+<p>RSS, refresh and wanted search first run 2–3 minutes after startup, giving indexers and the VPN time to come up. Tests pass a shorter <code>Schedule</code>.</p>
+
+<h2 id="http">8. HTTP API and auth</h2>
+<p>The API lives under <code>/api/v1</code>. Every other path serves the embedded SPA (<code>httpapi/spa.go</code>). Routes, request parsing and wire types are <strong>generated</strong> from <code>tools/openapi.yaml</code> into <code>httpapi/apigen</code>. The hand-written handlers in <code>httpapi/*.go</code> implement the generated strict-server interface and convert between wire types and library types (<code>wire.go</code>). Requests are also validated against the spec at runtime (<code>validate.go</code>), and <code>contract_test.go</code> checks the two agree.</p>
+
+<p><code>httpapi.New</code> puts each route behind one of four guards (<code>guards.go</code>):</p>
+<table>
+	<thead><tr><th>Guard</th><th>Routes</th><th>Requires</th></tr></thead>
+	<tbody>
+		<tr><td>Public</td><td><code>health</code>, <code>setup/status</code>, <code>auth/session</code>, <code>auth/login</code></td><td>nothing</td></tr>
+		<tr><td>Setup token</td><td><code>/setup/*</code></td><td><code>X-Setup-Token</code>, only until onboarding completes</td></tr>
+		<tr><td>Setup token <em>or</em> auth</td><td>folder picker, VPN provider forms, indexer definitions</td><td>needed both during and after onboarding</td></tr>
+		<tr><td>Auth</td><td>everything else under <code>/api/</code></td><td><code>X-Api-Key</code> / <code>?apikey=</code>, or a session cookie + same-origin check (CSRF). 503 before onboarding</td></tr>
+	</tbody>
+</table>
+<p>Errors: services return <code>apperr</code> kinds, and <code>httpapi/errors.go</code> maps them to status codes and a JSON <code>{"error": "…"}</code> body.</p>
+
+<h2 id="data">9. Data and storage</h2>
+<h3>SQLite</h3>
+<p><code>internal/store</code> opens SQLite in WAL mode with foreign keys on and <strong>one connection</strong> (SQLite has a single writer, and this avoids <code>SQLITE_BUSY</code> retries). The schema is in <code>store/migrations/*.sql</code>, embedded and applied in order at startup. Queries are plain SQL in <code>store/queries/*.sql</code>, compiled by <strong>sqlc</strong> into type-safe Go in <code>store/db</code>. Use <code>Store.WithTx</code> for multi-statement writes.</p>
+<table>
+	<thead><tr><th>Tables</th><th>Holds</th></tr></thead>
+	<tbody>
+		<tr><td><code>app_settings</code>, <code>download_settings</code>, <code>quality_settings</code>, <code>vpn_settings</code></td><td>single-row config (password hash, API key, dirs, limits, VPN provider + settings JSON)</td></tr>
+		<tr><td><code>root_folders</code></td><td>library destinations for movies and TV</td></tr>
+		<tr><td><code>indexers</code>, <code>media_servers</code></td><td>configured integrations: type/definition id + settings JSON</td></tr>
+		<tr><td><code>movies</code>, <code>series</code>, <code>episodes</code></td><td>the library and what is still wanted</td></tr>
+		<tr><td><code>downloads</code>, <code>download_episodes</code></td><td>grabbed torrents, their status, and which episodes they cover</td></tr>
+		<tr><td><code>sessions</code></td><td>login sessions</td></tr>
+	</tbody>
+</table>
+
+<h3>Data directory</h3>
+<pre><code>DATA-DIR/
+├── arrd.db (+ -wal, -shm)   all settings and library state (0600)
+├── arrd.lock                single-server lock
+├── torrent-state/           anacrolix piece completion DB
+├── definitions/             Cardigann *.yml indexer definitions (default -definitions-dir)
+└── cache/
+    ├── posters/ …           TMDB artwork
+    └── geoip/               DB-IP country database</code></pre>
+
+<h2 id="extending">10. Adding integrations</h2>
+<p>VPN providers and media servers follow one pattern so that adding one needs <strong>no schema, API or frontend changes</strong>:</p>
+<ol>
+	<li>Implement the interface in a new package (e.g. <code>internal/mediaserver/emby</code>, next to <code>plex</code> and <code>jellyfin</code>).</li>
+	<li>Declare its settings as a list of <code>formspec.Field</code>s. The UI renders the form from these, and the values are stored as one JSON object.</li>
+	<li>Register it in the default registry (<code>mediaservers.DefaultRegistry</code> / <code>engine.DefaultVPNProviders</code>).</li>
+	<li>Add a fake in the matching <code>*test</code> package (<code>mediaservertest</code>, <code>vpntest</code>, <code>piatest</code>) and test against it.</li>
+</ol>
+<p><strong>Indexers are different:</strong> there is no per-site Go code. A site is a Cardigann YAML definition dropped into the definitions directory (or uploaded through the API). The definition's settings are also turned into <code>formspec</code> fields.</p>
+
+<h2 id="codegen">11. Generated code</h2>
+<p>Never edit generated files by hand. Edit the source, then regenerate:</p>
+<table>
+	<thead><tr><th>Edit</th><th>Regenerates</th><th>Command</th></tr></thead>
+	<tbody>
+		<tr><td><code>tools/openapi.yaml</code></td><td><code>internal/httpapi/apigen</code></td><td><code>go generate ./tools</code></td></tr>
+		<tr><td><code>tools/openapi.yaml</code></td><td>web TypeScript client types</td><td><code>cd web &amp;&amp; npm run gen:api</code></td></tr>
+		<tr><td><code>store/migrations</code>, <code>store/queries</code></td><td><code>internal/store/db</code></td><td><code>go generate ./tools</code></td></tr>
+	</tbody>
+</table>
+<p>Generators (oapi-codegen, sqlc) are pinned with the <code>tool</code> directive in <code>go.mod</code> and run via <code>go tool</code>.</p>
+
+<h2 id="testing">12. Testing</h2>
+<ul>
+	<li><strong>Unit tests</strong> sit next to the code (<code>*_test.go</code>). Pure packages like <code>release</code> and <code>importer</code> are the easiest place to start.</li>
+	<li><strong><code>library/libtest</code></strong> builds a fully wired <code>library.Services</code> with fake TMDB, fake indexer sites and local seeders. The end-to-end tests (<code>library/movie_e2e_test.go</code>, <code>tv_e2e_test.go</code>, <code>private_site_e2e_test.go</code>) run the full search → grab → download → import pipeline with no network access.</li>
+	<li><strong>Real tunnels in tests.</strong> <code>vpntest</code> connects two in-process WireGuard peers over loopback UDP. <code>piatest</code> fakes PIA's API and starts a real WireGuard server for each registered key.</li>
+	<li>Test data uses invented titles, IDs and release groups only.</li>
+	<li>Run <code>go test ./...</code> for the backend, and <code>cd web &amp;&amp; npm run check &amp;&amp; npm test</code> for the UI.</li>
+</ul>
+
+<h2 id="reading">13. Where to start reading</h2>
+<ol>
+	<li><code>internal/app/app.go</code> and <code>network.go</code> — how everything is built and started.</li>
+	<li><code>internal/library/service.go</code> and <code>scheduler.go</code> — the service graph and the background loop.</li>
+	<li><code>internal/library/engine/engine.go</code> and <code>internal/netx</code> — the runtime and the network rule.</li>
+	<li><code>internal/library/acquire/</code> — <code>search.go</code>, <code>downloads.go</code>, <code>import.go</code>: the core pipeline.</li>
+	<li><code>internal/httpapi/server.go</code> and <code>guards.go</code>, with <code>tools/openapi.yaml</code> open alongside.</li>
+	<li><code>internal/library/movie_e2e_test.go</code> — the whole system in one test.</li>
+</ol>
+</main>
+</div>
+</body>
+</html>

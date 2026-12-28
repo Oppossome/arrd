@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag like v1.2.3 builds arrd for Linux and Windows and publishes a
+# Pushing a tag like v1.2.3 builds arrd for Linux and publishes a
 # GitHub release with the archives. Running it manually (workflow_dispatch)
 # builds the same archives as workflow artifacts without publishing a release.
 on:
@@ -43,8 +43,6 @@ jobs:
         include:
           - { goos: linux, goarch: amd64 }
           - { goos: linux, goarch: arm64 }
-          - { goos: windows, goarch: amd64 }
-          - { goos: windows, goarch: arm64 }
     env:
       # arrd is pure Go (modernc.org/sqlite, no cgo), so every target
       # cross-compiles from one Linux runner into a static binary.
@@ -65,35 +63,21 @@ jobs:
 
       - name: Build
         run: |
-          ext=""
-          ldflags="-s -w"
-          if [ "$GOOS" = windows ]; then
-            ext=".exe"
-            # GUI subsystem: no console window. arrd reattaches to the
-            # parent terminal when started from one (internal/console).
-            ldflags="$ldflags -H=windowsgui"
-          fi
           name="arrd_${GITHUB_REF_NAME//\//-}_${GOOS}_${GOARCH}"
           mkdir -p "dist/$name"
-          go build -trimpath -ldflags "$ldflags" -o "dist/$name/arrd$ext" ./cmd/arrd
+          go build -trimpath -ldflags "-s -w" -o "dist/$name/arrd" ./cmd/arrd
           cp LICENSE README.md "dist/$name/"
           echo "PKG_NAME=$name" >> "$GITHUB_ENV"
 
       - name: Package
         working-directory: dist
         run: |
-          if [ "$GOOS" = windows ]; then
-            zip -r "$PKG_NAME.zip" "$PKG_NAME"
-          else
-            tar -czf "$PKG_NAME.tar.gz" "$PKG_NAME"
-          fi
+          tar -czf "$PKG_NAME.tar.gz" "$PKG_NAME"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.PKG_NAME }}
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
+          path: dist/*.tar.gz
           if-no-files-found: error
 
   release:

@@ -126,9 +126,8 @@ func (d *DB) Close() error {
 	return nil
 }
 
-// load reads the database into memory rather than memory-mapping it: a
-// mapped file cannot be replaced on Windows, so the next update's rename
-// would fail. The file is ~8 MiB.
+// load reads the database into memory rather than memory-mapping it, so
+// a replaced reader needs no explicit unmapping. The file is ~8 MiB.
 func (d *DB) load() error {
 	data, err := os.ReadFile(d.path())
 	if err != nil {

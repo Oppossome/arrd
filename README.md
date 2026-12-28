@@ -9,7 +9,7 @@ arrd is a self-hosted media manager for movies and TV. It runs as one program: i
 - **Built-in downloads.** The torrent engine is built in, so no separate download client is needed. Downloads can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
 - **Importing.** Finished downloads are renamed into your library folders by hardlink, copy or move, and keep seeding.
 - **Media servers.** Plex and Jellyfin can be told to rescan their libraries after an import.
-- **One binary.** The web UI is embedded. There's an optional tray icon on Linux and Windows desktops, and the UI can optionally be served on your LAN as `arrd.local`.
+- **One binary.** The web UI is embedded. The UI can optionally be served on your LAN as `arrd.local`.
 
 ## Getting started
 
@@ -19,7 +19,7 @@ You need Go and Node.js 22.
 make run
 ```
 
-This builds the web UI and starts arrd on <http://127.0.0.1:8484>. On first start on a desktop, arrd opens the setup page in your browser. It also prints a one-time **setup token** in its log; on a headless machine, open the web UI and enter the token to start onboarding, where you set an admin password, your library folders, TMDB access, a VPN (optional) and indexers.
+This builds the web UI and starts arrd on <http://127.0.0.1:8484>. On first start, arrd logs a setup link containing a one-time **setup token**. Open the link, or open the web UI and enter the token, to start onboarding, where you set an admin password, your library folders, TMDB access, a VPN (optional) and indexers.
 
 There is no config file. Everything else is configured in the web UI. Only these startup options exist:
 
@@ -30,14 +30,12 @@ There is no config file. Everything else is configured in the web UI. Only these
 | `-definitions-dir` | `ARRD_DEFINITIONS_DIR` | `DATA-DIR/definitions`                          |
 | `-log-level`       | `ARRD_LOG_LEVEL`       | `info`                                          |
 
-For a headless or container build without the tray icon:
+To build the binary without running it:
 
 ```sh
 cd web && npm ci && npm run build && cd ..
-go build -tags notray ./cmd/arrd
+go build ./cmd/arrd
 ```
-
-Windows release builds use `-ldflags -H=windowsgui`, so arrd runs without a console window. Started from a terminal, it still logs to that terminal. Otherwise it logs to `DATA-DIR/arrd.log` and shows startup errors in a dialog.
 
 ## Development
 

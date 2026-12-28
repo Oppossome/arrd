@@ -25,7 +25,7 @@ const mdnsPort = "5353"
 
 // Responder answers mDNS queries for a hostname with this machine's LAN
 // addresses. It shares port 5353 with any system responder (Avahi,
-// Bonjour, Windows' own mDNS).
+// Bonjour).
 type Responder struct {
 	conn *mdns.Conn
 }

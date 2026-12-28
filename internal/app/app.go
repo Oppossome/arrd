@@ -19,7 +19,6 @@ import (
 	"generic-arr-project/internal/httpapi"
 	"generic-arr-project/internal/library"
 	"generic-arr-project/internal/store"
-	"generic-arr-project/internal/tray"
 	"generic-arr-project/web"
 
 	"github.com/rs/zerolog"
@@ -88,15 +87,12 @@ func Run(ctx context.Context, opts Options, log *zerolog.Logger) (err error) {
 	defer svc.Stop()
 
 	setupToken := ""
-	openURL := tray.BrowseURL(opts.Listen)
-	firstRun := !svc.Auth.SetupComplete()
-	if firstRun {
+	if !svc.Auth.SetupComplete() {
 		if setupToken, err = newSetupToken(); err != nil {
 			return err
 		}
-		openURL = fmt.Sprintf("%s/setup?token=%s", openURL, setupToken)
 		log.Warn().
-			Str("url", openURL).
+			Str("url", fmt.Sprintf("%s/setup?token=%s", browseURL(opts.Listen), setupToken)).
 			Str("api", "POST /api/v1/setup with header X-Setup-Token").
 			Msg("setup required: complete onboarding with this one-time token")
 	}
@@ -122,17 +118,11 @@ func Run(ctx context.Context, opts Options, log *zerolog.Logger) (err error) {
 		svc.RunScheduler(runCtx, library.DefaultSchedule)
 	}()
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		tray.Run(runCtx, tray.Options{URL: openURL, Quit: cancel, Log: log, OpenOnStart: firstRun})
-	}()
-
 	var runErr error
 	select {
 	case err := <-listener.Failed():
 		runErr = fmt.Errorf("http server: %w", err)
-	case <-runCtx.Done(): // signal, or Quit from the tray
+	case <-ctx.Done():
 		log.Info().Msg("shutting down")
 	}
 	cancel()
