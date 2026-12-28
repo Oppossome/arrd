@@ -85,7 +85,7 @@ func TestEvaluateEpisode(t *testing.T) {
 		{"Harbor.Watch.S01.1080p.WEB-DL-G", 20 << 30, season, ""}, // 2 GiB per episode
 		{"Harbor.Watch.S01.1080p.WEB-DL-G", 60 << 30, season, "exceeds"},
 		{"Harbor.Watch.S01-S02.1080p.WEB-DL-G", 20 << 30, season, "multi-season"},
-		{"Harbor.Watch.2019.1080p.WEB-DL-G", 2 << 30, single, "not a TV release"},
+		{"Harbor.Watch.2019.1080p.WEB-DL-G", 2 << 30, single, "no season or episode in the name"},
 	}
 	for _, tt := range tests {
 		d := EvaluateEpisode(Candidate{Info: Parse(tt.release), Size: tt.size, Seeders: 5}, series, tt.want, lim)
@@ -138,7 +138,7 @@ func TestEvaluateSeriesPack(t *testing.T) {
 		{"Harbor.Watch.S01.1080p.WEB-DL-G", 20 << 30, oneSeason, ""}, // a one-season show's pack is the whole series
 		{"Harbor.Watch.S01E01.1080p.WEB-DL-G", 2 << 30, threeSeasons, "individual episodes"},
 		{"Harbor.Watch.Live.S01-S03.1080p.WEB-DL-G", 60 << 30, threeSeasons, "title"},
-		{"Harbor.Watch.2019.1080p.WEB-DL-G", 2 << 30, threeSeasons, "not a TV release"},
+		{"Harbor.Watch.2019.1080p.WEB-DL-G", 2 << 30, threeSeasons, "no season or episode in the name"},
 	}
 	for _, tt := range tests {
 		d := EvaluateSeriesPack(Candidate{Info: Parse(tt.release), Size: tt.size, Seeders: 5}, series, tt.want, lim)

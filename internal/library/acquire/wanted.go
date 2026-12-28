@@ -73,7 +73,11 @@ func (s *Service) Grab(ctx context.Context, t Target, r ReleaseResult) (Download
 	if err != nil {
 		return Download{}, err
 	}
-	return s.grabFor(ctx, w, r, byUser)
+	target, err := w.claim(ctx, t.chosenRelease(r), byUser)
+	if err != nil {
+		return Download{}, err
+	}
+	return s.grab(ctx, target, r)
 }
 
 // AutoSearch searches for t, which must be in the library, and grabs the
@@ -167,9 +171,9 @@ func (s *Service) searchWanted(ctx context.Context, w wanted, text string) (Sear
 	return res, nil
 }
 
-// grabFor downloads r for what w claims it contains.
-func (s *Service) grabFor(ctx context.Context, w wanted, r ReleaseResult, by chooser) (Download, error) {
-	target, err := w.claim(ctx, parsed(r), by)
+// grabFor downloads r, which arrd chose, for what w claims it contains.
+func (s *Service) grabFor(ctx context.Context, w wanted, r ReleaseResult) (Download, error) {
+	target, err := w.claim(ctx, parsed(r), byArrd)
 	if err != nil {
 		return Download{}, err
 	}
@@ -193,7 +197,7 @@ func (s *Service) autoSearch(ctx context.Context, w wanted, keep func(ReleaseRes
 		res.Releases = kept
 	}
 	out := AutoSearchResult{Grabbed: []Download{}, Searched: len(res.Releases), Failures: res.Failures}
-	dl, err := s.grabBest(ctx, res, func(r ReleaseResult) (Download, error) { return s.grabFor(ctx, w, r, byArrd) })
+	dl, err := s.grabBest(ctx, res, func(r ReleaseResult) (Download, error) { return s.grabFor(ctx, w, r) })
 	if dl != nil {
 		out.Grabbed = append(out.Grabbed, *dl)
 	}

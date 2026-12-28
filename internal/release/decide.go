@@ -174,7 +174,7 @@ func EvaluateEpisode(c Candidate, s SeriesTarget, want EpisodeWant, lim Limits) 
 	items := int64(1)
 	switch {
 	case !info.IsTV:
-		reject.add("not a TV release")
+		reject.add("no season or episode in the name")
 	case info.MultiSeason:
 		reject.add("multi-season pack; download it from the whole series instead")
 	case info.Season != want.Season:
@@ -225,7 +225,7 @@ func EvaluateSeriesPack(c Candidate, s SeriesTarget, want SeriesPackWant, lim Li
 	episodes := 0
 	switch {
 	case !info.IsTV:
-		reject.add("not a TV release")
+		reject.add("no season or episode in the name")
 	case !info.SeasonPack:
 		reject.add("individual episodes, wanted a series pack")
 	case !info.MultiSeason && len(want.SeasonEpisodes) > 1:

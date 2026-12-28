@@ -193,5 +193,16 @@ func (s *Service) ensureInLibrary(ctx context.Context, t Target) error {
 	return err
 }
 
+// chosenRelease describes r, which the user chose for t, for claiming. A
+// name without a season or episode is taken to hold exactly what a TV
+// target names, as fansub batches often name neither.
+func (t Target) chosenRelease(r ReleaseResult) release.Info {
+	info := parsed(r)
+	if !t.isMovie() && !info.IsTV {
+		return t.wholeRelease()
+	}
+	return info
+}
+
 // parsed is a release name's parse, for claim.
 func parsed(r ReleaseResult) release.Info { return release.Parse(r.Title) }
