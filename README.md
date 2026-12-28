@@ -37,6 +37,45 @@ cd web && npm ci && npm run build && cd ..
 go build ./cmd/arrd
 ```
 
+## Docker
+
+Each release is published as `ghcr.io/oppossome/arrd` for amd64 and arm64. This `compose.yaml` runs it and lets [Watchtower](https://github.com/nicholas-fedor/watchtower) install new releases:
+
+```yaml
+services:
+  arrd:
+    image: ghcr.io/oppossome/arrd:latest
+    user: "1000:1000" # the owner of the folders below
+    ports:
+      - "8484:8484"
+    volumes:
+      - ./data:/data # database and settings: back this up
+      - /srv/media:/media # downloads and library together
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  watchtower:
+    image: ghcr.io/nicholas-fedor/watchtower:latest
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true" # only update containers with the label
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: "3600"
+      WATCHTOWER_TIMEOUT: 30s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+```
+
+1. Create the folders first (`mkdir data`), so that they belong to you and not to root.
+2. Run `docker compose up -d`, then `docker compose logs arrd` to find the setup link. Replace `127.0.0.1` in it with the server's address if you are on another machine.
+3. During setup, choose download and library folders under `/media`. Files are only hardlinked, rather than copied, within one mounted folder.
+
+With rootless Docker, your own user is root inside containers: use `user: "0:0"`, and mount `$XDG_RUNTIME_DIR/docker.sock` as Watchtower's `/var/run/docker.sock`.
+
+`:latest` is the newest release, `:1.2` stays on that version's fixes, and `:edge` is the current state of `main`. An update may upgrade the database, which older versions cannot undo.
+
 ## Development
 
 - `cmd/arrd`: the entry point. `internal/`: all application code. `web/`: the SvelteKit UI.

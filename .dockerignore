@@ -1,0 +1,15 @@
+# Only what the image is built from: no local state, secrets or build output.
+*
+!cmd/
+!internal/
+!web/
+!go.mod
+!go.sum
+web/node_modules/
+web/.svelte-kit/
+web/dist/*
+!web/dist/.gitkeep
+**/.env
+**/.env.*
+**/*.conf
+**/*.db*
