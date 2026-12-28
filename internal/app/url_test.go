@@ -1,4 +1,4 @@
-package tray
+package app
 
 import "testing"
 
@@ -11,8 +11,8 @@ func TestBrowseURL(t *testing.T) {
 		"example.test:80": "http://example.test:80",
 	}
 	for listen, want := range cases {
-		if got := BrowseURL(listen); got != want {
-			t.Errorf("BrowseURL(%q) = %q, want %q", listen, got, want)
+		if got := browseURL(listen); got != want {
+			t.Errorf("browseURL(%q) = %q, want %q", listen, got, want)
 		}
 	}
 }

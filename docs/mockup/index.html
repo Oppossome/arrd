@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-page="library">
+<main>
+	<header class="page-head">
+		<h1>Library</h1>
+		<button class="btn end" data-act="check-feeds">Check for new releases</button>
+	</header>
+	<section class="section" aria-label="Titles">
+		<div class="library-tools">
+			<div class="find-row">
+				<label class="search"><span class="visually-hidden">Find in library</span><input id="find" type="search" placeholder="Find in library"></label>
+				<label class="select-label"><span>Sort</span><select id="sort" aria-label="Sort library"><option value="title">Title</option><option value="year">Newest</option><option value="rating">Top rated</option></select></label>
+			</div>
+			<div class="filter-row" id="filters"></div>
+		</div>
+		<div id="summary" class="summary"></div>
+		<div id="titles"></div>
+	</section>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script src="sources.js"></script>
+<script>
+	const view = { kind: query.get('kind') ?? '', status: query.get('status') ?? '' };
+	const byTitle = (t) => t.title.replace(/^(The|A) /, '');
+	const sorts = {
+		title: (a, b) => byTitle(a).localeCompare(byTitle(b)),
+		year: (a, b) => b.year - a.year,
+		rating: (a, b) => b.rating - a.rating
+	};
+	$('.search').insertAdjacentHTML('afterbegin', icon('search', 16));
+	$('#find').value = query.get('q') ?? '';
+	$('#sort').value = query.get('sort') ?? 'title';
+
+	const NAMES = { missing: 'Missing', failed: 'Failed', downloading: 'Downloading', upcoming: 'Not out yet' };
+	function matches() {
+		const text = $('#find').value.trim().toLowerCase();
+		return library()
+			.filter((t) => (!view.kind || t.kind === view.kind) && (!view.status || t.counts[view.status]) && t.item.title.toLowerCase().includes(text))
+			.sort((a, b) => sorts[$('#sort').value](a.item, b.item));
+	}
+
+	const targetOf = (t) => `${t.kind}:${t.item.id}`;
+	/** Titles worth searching again: not those whose last search found nothing acceptable. */
+	const gettable = (shown) => shown.filter((t) => t.counts.missing && !state.noRelease.includes(targetOf(t)));
+
+	function missingActions(shown) {
+		const todo = gettable(shown);
+		const stuck = shown.filter((t) => t.counts.missing && !todo.includes(t));
+		const see = stuck.map((t) => button(stuck.length > 1 ? `Rejected for ${t.item.title}…` : 'See rejected releases…', 'sources', targetOf(t), { name: `See rejected releases for ${t.item.title}` })).join('');
+		if (!todo.length) return see;
+		const count = todo.reduce((sum, t) => sum + t.counts.missing, 0);
+		const busy = todo.some((t) => pending(targetOf(t)) === 'searching') ? '<span class="spinner" aria-hidden="true"></span>Searching…' : todo.every((t) => pending(targetOf(t))) ? 'Waiting for VPN' : '';
+		const cancel = busy === 'Waiting for VPN' ? button('Cancel', 'cancel-shown', '', { cls: 'quiet sm', name: 'Cancel these searches' }) : '';
+		return see + button(busy || `Get all ${count}`, 'get-shown', '', { cls: 'primary', extra: busy ? 'aria-disabled="true"' : '' }) + cancel;
+	}
+
+	function draw() {
+		const all = library();
+		$('.library-tools').hidden = !all.length;
+		if (!all.length) {
+			render($('#summary'), '');
+			render($('#titles'), `<div class="empty"><strong>Your library is empty</strong><p>Add a movie or show and arrd finds, downloads and files it for you. Already have some on disk? Import them first, so arrd doesn’t download them again.</p>
+				<div class="actions"><a class="btn primary" href="discover.html">Browse movies</a><a class="btn primary" href="discover.html?kind=shows">Browse shows</a><a class="btn" href="import.html">Import existing files…</a></div></div>`);
+			return;
+		}
+		const inKind = all.filter((t) => !view.kind || t.kind === view.kind);
+		const chips = Object.entries(NAMES).map(([key, label]) => [key, label, inKind.filter((t) => t.counts[key]).length]).filter(([key, , n]) => n || view.status === key);
+		render($('#filters'), `<div class="segmented" role="group" aria-label="Type">${[['', 'All'], ['movie', 'Movies'], ['show', 'Shows']]
+			.map(([key, label]) => `<button data-act="kind" data-arg="${key}" aria-pressed="${view.kind === key}">${label} ${all.filter((t) => !key || t.kind === key).length}</button>`).join('')}</div>
+			${chips.map(([key, label, n]) => `<button class="chip ${key === 'failed' ? 'danger' : ''}" data-act="status" data-arg="${key}" aria-pressed="${view.status === key}">${label}<b>${n}</b></button>`).join('')}`);
+
+		const shown = matches();
+		const missing = shown.reduce((sum, t) => sum + t.counts.missing, 0);
+		const text = $('#find').value.trim();
+		render($('#summary'), view.status === 'missing' && missing
+			? `<span>${plural(shown.length, 'title')}, ${plural(missing, 'item')} missing</span><span class="actions">${missingActions(shown)}</span>`
+			: view.status || view.kind || text ? `<span>${plural(shown.length, 'title')}</span>` : '');
+		render($('#titles'), shown.length
+			? `<div class="grid">${shown.map((t) => posterCard(t.kind, t.item)).join('')}</div>`
+			: `<div class="empty"><strong>${text ? `Nothing in your library matches “${escapeHTML(text)}”` : view.status === 'upcoming' ? 'Everything here is out' : `Nothing is ${NAMES[view.status]?.toLowerCase() ?? 'here'}`}</strong>
+				<div class="actions">${button('Clear filters', 'clear')}${text ? `<a class="btn" href="discover.html?q=${encodeURIComponent(text)}">Search all movies</a><a class="btn" href="discover.html?kind=shows&q=${encodeURIComponent(text)}">Search all shows</a>` : ''}</div></div>`);
+	}
+
+	function filterChanged() {
+		keepInURL({ ...view, q: $('#find').value.trim(), sort: $('#sort').value === 'title' ? '' : $('#sort').value });
+		draw();
+		announce(`${plural(matches().length, 'title')} shown`);
+	}
+	Object.assign(ACTIONS, {
+		kind(key) {
+			view.kind = key;
+			filterChanged();
+		},
+		status(key) {
+			view.status = view.status === key ? '' : key;
+			filterChanged();
+		},
+		clear() {
+			Object.assign(view, { kind: '', status: '' });
+			$('#find').value = '';
+			filterChanged();
+			$('#find').focus();
+		},
+		'get-shown': () => getBest(gettable(matches()).map(targetOf), reportSearch),
+		'cancel-shown'() {
+			const targets = gettable(matches()).map(targetOf);
+			cancelWaiting(targets);
+			$('[data-act="get-shown"]')?.focus({ preventScroll: true });
+			toast(`Cancelled ${plural(targets.length, 'search', 'searches')}`);
+		}
+	});
+	$('#find').addEventListener('input', filterChanged);
+	$('#sort').addEventListener('change', filterChanged);
+	startPage(draw);
+</script>
+</body>
+</html>

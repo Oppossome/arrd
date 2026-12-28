@@ -8,6 +8,7 @@ import (
 	"generic-arr-project/internal/library/apperr"
 	"generic-arr-project/internal/library/indexers"
 	"generic-arr-project/internal/release"
+	"generic-arr-project/internal/store/db"
 )
 
 // wanted is something releases are searched for and grabbed for: a movie,
@@ -24,8 +25,17 @@ type wanted interface {
 	evaluate(c release.Candidate, lim release.Limits) release.Decision
 	// claim says what grabbing a release is for: the library items it is
 	// expected to contain. It needs the title in the library.
-	claim(ctx context.Context, info release.Info) (grabTarget, error)
+	claim(ctx context.Context, info release.Info, by chooser) (grabTarget, error)
 }
+
+// chooser is who chose a release. One the user chose replaces the files the
+// library has, and may be one that failed before.
+type chooser int
+
+const (
+	byArrd chooser = iota
+	byUser
+)
 
 // AutoSearchResult reports what an automatic search did.
 type AutoSearchResult struct {
@@ -63,13 +73,14 @@ func (s *Service) Grab(ctx context.Context, t Target, r ReleaseResult) (Download
 	if err != nil {
 		return Download{}, err
 	}
-	return s.grabFor(ctx, w, r)
+	return s.grabFor(ctx, w, r, byUser)
 }
 
 // AutoSearch searches for t, which must be in the library, and grabs the
 // best acceptable release. A season tries a season pack first, then each
 // episode still wanted; a series does that for every season with wanted
-// episodes.
+// episodes. A movie or episode that has a file is refused: only a release
+// the user chooses replaces it.
 func (s *Service) AutoSearch(ctx context.Context, t Target) (AutoSearchResult, error) {
 	switch t.Kind {
 	case KindSeason, KindSeries:
@@ -81,15 +92,50 @@ func (s *Service) AutoSearch(ctx context.Context, t Target) (AutoSearchResult, e
 			return AutoSearchResult{}, apperr.NotFound(err, "library series with TMDB id", t.TMDBID)
 		}
 		if t.Kind == KindSeason {
-			return s.autoSearchSeason(ctx, series.ID, *t.Season)
+			return s.autoSearchSeason(ctx, series.ID, *t.Season, isMonitored)
 		}
-		return s.searchWantedEpisodes(ctx, &series.ID)
+		return s.searchWantedEpisodes(ctx, &series.ID, isMonitored)
 	}
 	w, err := s.libraryWant(ctx, t)
 	if err != nil {
 		return AutoSearchResult{}, err
 	}
+	if err := s.checkMissing(ctx, t); err != nil {
+		return AutoSearchResult{}, err
+	}
 	return s.autoSearch(ctx, w, nil)
+}
+
+// checkMissing reports a conflict if the library movie or episode t names
+// already has a file.
+func (s *Service) checkMissing(ctx context.Context, t Target) error {
+	var file *string
+	switch t.Kind {
+	case KindMovie:
+		movie, err := s.store.GetMovieByTMDBID(ctx, t.TMDBID)
+		if err != nil {
+			return apperr.NotFound(err, "library movie with TMDB id", t.TMDBID)
+		}
+		file = movie.FilePath
+	case KindEpisode:
+		series, err := s.store.GetSeriesByTMDBID(ctx, t.TMDBID)
+		if err != nil {
+			return apperr.NotFound(err, "library series with TMDB id", t.TMDBID)
+		}
+		eps, err := s.store.ListSeasonEpisodes(ctx, db.ListSeasonEpisodesParams{SeriesID: series.ID, Season: int64(*t.Season)})
+		if err != nil {
+			return fmt.Errorf("list episodes: %w", err)
+		}
+		for _, e := range eps {
+			if int(e.Episode) == *t.Episode {
+				file = e.FilePath
+			}
+		}
+	}
+	if file != nil {
+		return apperr.Conflict("You already have this. To replace it, pick a release yourself.")
+	}
+	return nil
 }
 
 // searchWanted searches for w. text replaces arrd's own query when not
@@ -109,8 +155,12 @@ func (s *Service) searchWanted(ctx context.Context, w wanted, text string) (Sear
 	if err != nil {
 		return SearchResult{}, err
 	}
+	history, err := s.failureHistory(ctx)
+	if err != nil {
+		return SearchResult{}, err
+	}
 	limits := q.Limits()
-	res := rankReleases(found, failures, func(c release.Candidate) release.Decision {
+	res := rankReleases(found, failures, history, func(c release.Candidate) release.Decision {
 		return w.evaluate(c, limits)
 	})
 	res.Query = text
@@ -118,8 +168,8 @@ func (s *Service) searchWanted(ctx context.Context, w wanted, text string) (Sear
 }
 
 // grabFor downloads r for what w claims it contains.
-func (s *Service) grabFor(ctx context.Context, w wanted, r ReleaseResult) (Download, error) {
-	target, err := w.claim(ctx, parsed(r))
+func (s *Service) grabFor(ctx context.Context, w wanted, r ReleaseResult, by chooser) (Download, error) {
+	target, err := w.claim(ctx, parsed(r), by)
 	if err != nil {
 		return Download{}, err
 	}
@@ -143,7 +193,7 @@ func (s *Service) autoSearch(ctx context.Context, w wanted, keep func(ReleaseRes
 		res.Releases = kept
 	}
 	out := AutoSearchResult{Grabbed: []Download{}, Searched: len(res.Releases), Failures: res.Failures}
-	dl, err := s.grabBest(ctx, res, func(r ReleaseResult) (Download, error) { return s.grabFor(ctx, w, r) })
+	dl, err := s.grabBest(ctx, res, func(r ReleaseResult) (Download, error) { return s.grabFor(ctx, w, r, byArrd) })
 	if dl != nil {
 		out.Grabbed = append(out.Grabbed, *dl)
 	}

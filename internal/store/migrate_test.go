@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"generic-arr-project/internal/store/db"
 	"generic-arr-project/internal/testutil"
 )
 
@@ -23,12 +24,12 @@ VALUES (2, 20, 'bbbb', 'Harbor.Watch.S01.1080p.WEB-DL.x264-QUILL', 'WEBDL-1080p'
 INSERT INTO download_episodes (download_id, episode_id) VALUES (2, 31), (2, 32);
 `
 
-// TestUpgradeFromVersion1 opens a database created by the first release
-// (only 0001 applied) and checks that later migrations carry its downloads
-// over: every download lists the movie or episodes it holds.
-func TestUpgradeFromVersion1(t *testing.T) {
+// upgradeFrom creates a database at version holding data, then opens it,
+// which applies the later migrations.
+func upgradeFrom(t *testing.T, version int, data string) (*Store, []migration) {
+	t.Helper()
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "v1.db")
+	path := filepath.Join(t.TempDir(), "old.db")
 
 	conn, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
 	if err != nil {
@@ -38,8 +39,8 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(migrations) < 2 || migrations[0].version != 1 {
-		t.Fatalf("migrations = %d, want 0001 and later", len(migrations))
+	if len(migrations) <= version || migrations[0].version != 1 {
+		t.Fatalf("migrations = %d, want 0001 to beyond %d", len(migrations), version)
 	}
 	if _, err := conn.ExecContext(ctx, `CREATE TABLE schema_migrations (
 		version    INTEGER PRIMARY KEY,
@@ -47,10 +48,12 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyMigration(ctx, conn, migrations[0]); err != nil {
-		t.Fatal(err)
+	for _, m := range migrations[:version] {
+		if err := applyMigration(ctx, conn, m); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := conn.ExecContext(ctx, v1Data); err != nil {
+	if _, err := conn.ExecContext(ctx, data); err != nil {
 		t.Fatal(err)
 	}
 	if err := conn.Close(); err != nil {
@@ -59,9 +62,18 @@ func TestUpgradeFromVersion1(t *testing.T) {
 
 	st, err := Open(ctx, path)
 	if err != nil {
-		t.Fatalf("open v1 database: %v", err)
+		t.Fatalf("open version %d database: %v", version, err)
 	}
 	t.Cleanup(func() { testutil.Close(t, st) })
+	return st, migrations
+}
+
+// TestUpgradeFromVersion1 opens a database created by the first release
+// (only 0001 applied) and checks that later migrations carry its downloads
+// over: every download lists the movie or episodes it holds.
+func TestUpgradeFromVersion1(t *testing.T) {
+	ctx := context.Background()
+	st, migrations := upgradeFrom(t, 1, v1Data)
 
 	var version int
 	if err := st.DB.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&version); err != nil {
@@ -85,5 +97,34 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	var tables int
 	if err := st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'download_episodes'`).Scan(&tables); err != nil || tables != 0 {
 		t.Errorf("download_episodes still exists (%d, %v)", tables, err)
+	}
+}
+
+// TestUpgradeFromVersion2 checks that downloads from before 0003 start with
+// no idle time and replace nothing, and that failures outlive a download.
+func TestUpgradeFromVersion2(t *testing.T) {
+	ctx := context.Background()
+	st, _ := upgradeFrom(t, 2, `
+INSERT INTO root_folders (id, media_type, path) VALUES (1, 'movie', '/m');
+INSERT INTO movies (id, tmdb_id, title, root_folder_id) VALUES (10, 900001, 'The Glass Orchard', 1);
+INSERT INTO downloads (id, movie_id, info_hash, release_title, quality, magnet, incomplete_dir, complete_dir)
+VALUES (1, 10, 'aaaa', 'The.Glass.Orchard.1999.1080p.BluRay.x264-GRP', 'Bluray-1080p', 'magnet:?a', '/i', '/c');`)
+
+	d, err := st.GetDownload(ctx, 1)
+	if err != nil || d.IdleSeconds != 0 || d.ReplaceExisting {
+		t.Errorf("old download = %+v, %v", d, err)
+	}
+	movie := int64(10)
+	if err := st.AddFailedRelease(ctx, db.AddFailedReleaseParams{InfoHash: "aaaa", ReleaseTitle: d.ReleaseTitle, MovieID: &movie, Reason: "stalled"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DeleteDownload(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := st.ListFailedReleases(ctx); err != nil || len(rows) != 1 {
+		t.Errorf("failures after removing the download = %+v, %v", rows, err)
+	}
+	if err := st.AddFailedRelease(ctx, db.AddFailedReleaseParams{InfoHash: "bbbb", ReleaseTitle: "x", Reason: "for nothing"}); err == nil {
+		t.Error("a failure for neither a movie nor an episode was accepted")
 	}
 }

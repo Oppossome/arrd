@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 	import { Button, Heading, Spinner, Text, ToggleChip } from '#lib/components/atoms/index.js';
-	import { ChoiceMenu, EmptyState, ErrorMessage, FacetMenu, ReleaseRow, SearchBox } from '#lib/components/molecules/index.js';
+	import { ChoiceMenu, EmptyState, ErrorMessage, FacetMenu, Modal, OwnReleaseForm, ReleaseRow, SearchBox } from '#lib/components/molecules/index.js';
+	import { fieldError, isFieldError } from '#lib/api/client.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import {
 		emptyReleaseFilter,
 		filterReleases,
 		isFilterEmpty,
 		releaseFacets,
+		replacementNote,
 		sortReleases,
 		toggleValue,
 		type ReleaseFilter,
@@ -88,6 +90,28 @@
 		};
 		grabRelease.mutate({ target, release: r }, opts);
 	}
+
+	// The user's own magnet link or .torrent file for the same target.
+	const grabOwn = useMutation('grabOwn');
+	let addingOwn = $state(false);
+	const note = $derived(replacementNote(target));
+
+	function openOwn() {
+		grabOwn.reset();
+		addingOwn = true;
+	}
+
+	function addOwn(release: { magnet?: string; file?: File }) {
+		grabOwn.mutate(
+			{ target, release },
+			{
+				onSuccess: () => {
+					addingOwn = false;
+					toasts.push('success', 'Added your release');
+				}
+			}
+		);
+	}
 </script>
 
 <section class="releases" class:framed={heading !== undefined} aria-label={heading ?? 'Releases'}>
@@ -112,6 +136,10 @@
 				<Button size="sm" variant="ghost" onclick={resetSearch}>Reset</Button>
 			{/if}
 		</form>
+		<div class="own">
+			<Text size="xs" tone="muted">{note}</Text>
+			<Button size="sm" onclick={openOwn}>Add your own…</Button>
+		</div>
 
 		{#if all.length > 0}
 			<div class="filters" role="group" aria-label="Filters">
@@ -193,6 +221,20 @@
 	</div>
 </section>
 
+<Modal open={addingOwn} title="Add your own release" onclose={() => (addingOwn = false)}>
+	<OwnReleaseForm
+		{note}
+		busy={grabOwn.isPending}
+		magnetError={fieldError(grabOwn.error, 'magnet')}
+		fileError={fieldError(grabOwn.error, 'torrent')}
+		onsubmit={addOwn}
+		oncancel={() => (addingOwn = false)}
+	/>
+	{#if grabOwn.error && !isFieldError(grabOwn.error, 'magnet', 'torrent')}
+		<ErrorMessage error={grabOwn.error} />
+	{/if}
+</Modal>
+
 <style>
 	.releases,
 	.results,
@@ -209,6 +251,15 @@
 	.box {
 		flex: 1;
 		min-width: 0;
+	}
+	.own {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	.own > :global(button) {
+		flex-shrink: 0;
 	}
 	/* One line that scrolls sideways when narrow. The menus' panels open in
 	   the top layer, so the scroll box does not clip them. The vertical

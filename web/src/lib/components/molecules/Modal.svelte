@@ -95,7 +95,7 @@
 		position: relative;
 		grid-template-rows: 1fr;
 	}
-	.bare .body {
+	.bare > .body {
 		padding: 0;
 	}
 	/* Sits over the content's header row, which leaves room for it. */
@@ -129,7 +129,7 @@
 		.body {
 			padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
 		}
-		.bare .body {
+		.bare > .body {
 			padding-bottom: env(safe-area-inset-bottom, 0px);
 		}
 	}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<main>
+	<section class="hero"></section>
+	<div id="details" class="results-stack"></div>
+	<div id="similar" class="results-stack"></div>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script src="sources.js"></script>
+<script>
+	// ?id= picks the movie.
+	const movie = () => find('movie', query.get('id')) ?? state.movies[0];
+	document.title = `${movie().title} · arrd mockup`;
+
+	const choose = (label) => button(label, 'sources', `movie:${movie().id}`);
+	const get = (label = 'Get best release') => getButton(`${icon('download')}${label}`, `movie:${movie().id}`, { cls: 'primary', key: 'primary' });
+
+	/** The main actions for each status; at most one is primary. */
+	function mainActions(m, { status, download: d }) {
+		if (d && isActive(d)) return `<a class="btn primary" data-key="primary" href="downloads.html">View download</a>${d.status === 'importing' ? '' : button(d.paused ? `${icon('play')}Resume` : `${icon('pause')}Pause`, 'pause', d.id)}`;
+		switch (status) {
+			case 'none':
+				return button(`${icon('plus')}Add to library`, 'add', `movie:${m.id}`, { cls: 'primary', key: 'primary' }) + choose(m.out ? 'Search anyway…' : 'Choose release…');
+			case 'upcoming':
+				return choose('Search anyway…');
+			case 'have':
+				return choose('Replace file…') + (m.collection ? button('Get collection…', 'sources', `collection:${m.id}`) : '');
+			case 'failed':
+				return ''; // the callout below the hero has them
+			default:
+				if (state.noRelease.includes(`movie:${m.id}`)) return getButton('Search again', `movie:${m.id}`, { key: 'primary' });
+				return get() + choose('Choose release…');
+		}
+	}
+
+	function heroStatus(m, { status, download: d }) {
+		if (d && isActive(d)) return `${status === 'have' ? badge('In library', 'success') : ''}<span>${d.status === 'importing' ? 'Importing' : `${status === 'have' ? 'Replacing' : 'Downloading'}, ${d.percent}%`}</span>${downloadProgress(d)}<span class="muted small">${d.status === 'importing' ? 'Moving the file into your library' : activity(d)}</span>`;
+		if (m.out) return `${badge('Not out yet')}<span class="muted">Digital release expected ${m.out}</span>`;
+		return { none: '', have: badge('In library', 'success'), failed: badge('Failed', 'danger'), missing: badge('Missing', 'warning'), unmonitored: badge('Not monitored') }[status];
+	}
+
+	function fileSection(m, { status }) {
+		const folder = `${m.title} (${m.year})`;
+		if (m.file) return `<section class="section"><h2>File</h2><dl class="details"><dt>Quality</dt><dd>${m.file.quality}</dd><dt>Size</dt><dd>${m.file.size} GB</dd><dt>Path</dt><dd class="mono">${m.path ?? `/media/movies/${folder}/${folder} [${m.file.quality}].mkv`}</dd></dl></section>`;
+		const text = { upcoming: m.monitored ? `No file yet. arrd starts looking on ${m.out}, because copies that turn up before the digital release are usually fake.` : 'No file. arrd won’t look for one when it comes out, because monitoring is off.', missing: 'No file yet. arrd checks your indexers for it automatically.', unmonitored: 'No file. arrd isn’t looking for one because monitoring is off.' }[status];
+		return text ? `<section class="section"><h2>File</h2><p class="small">${text}</p></section>` : '';
+	}
+
+	function draw() {
+		const m = movie();
+		const current = statusOf('movie', m);
+		const target = `movie:${m.id}`;
+		const actions = mainActions(m, current) + (m.owned ? monitorButton(target, m.monitored, m.title) + iconButton('trash', `Remove ${m.title} from library`, 'delete', target) : '');
+		render($('.hero'), hero('movie', m, heroStatus(m, current), actions));
+		const past = downloadsOf('movie', m).filter((d) => d.status === 'imported');
+		render($('#details'), [
+			current.status === 'failed' ? failureCallout(current.download) : '',
+			current.status === 'missing' && state.noRelease.includes(target) ? nothingFoundCallout(target) : '',
+			fileSection(m, current),
+			past.length ? `<section class="section"><h2>History</h2><ul class="rows">${past.map((d) => `<li><span class="mono">${d.release}</span><span class="end muted">Imported ${d.when.toLowerCase()}</span></li>`).join('')}</ul></section>` : ''
+		].join(''));
+		const similar = state.movies.filter((x) => x !== m && x.genres.some((g) => m.genres.includes(g)));
+		render($('#similar'), shelf('More like this', similar.map((x) => posterCard('movie', x, { discover: true })).join('')));
+	}
+	startPage(draw, () => (movie().owned ? 'library' : 'movies'));
+</script>
+</body>
+</html>

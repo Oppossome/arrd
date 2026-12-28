@@ -241,6 +241,22 @@ func (e *Engine) Throughput() Throughput { return e.rates.throughput() }
 // ListenPort is the port peers can reach the engine on (inside n).
 func (e *Engine) ListenPort() int { return e.cl.LocalPort() }
 
+// Online reports whether the engine's network carries traffic: a peer of
+// any torrent is connected, or DHT nodes answered recently.
+func (e *Engine) Online() bool {
+	for _, t := range e.cl.Torrents() {
+		if t.Stats().ActivePeers > 0 {
+			return true
+		}
+	}
+	for _, srv := range e.cl.DhtServers() {
+		if stats, ok := srv.Stats().(dht.ServerStats); ok && stats.GoodNodes > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // AddMagnet adds a magnet link, saving its data under dir. All files are
 // downloaded once metadata arrives.
 func (e *Engine) AddMagnet(uri, dir string) (*Download, error) {

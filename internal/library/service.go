@@ -148,7 +148,7 @@ func New(d Deps) (*Services, error) {
 	}
 	if s.Acquire, err = acquire.New(acquire.Deps{
 		Store: d.Store, Engine: s.Engine, Settings: s.Settings, Indexers: s.Indexers, Media: s.Media, Geo: s.geo,
-		Notifier: s.MediaServers, Log: log,
+		Notifier: s.MediaServers, Log: log, Now: now,
 	}); err != nil {
 		return nil, err
 	}

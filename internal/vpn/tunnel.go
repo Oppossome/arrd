@@ -246,6 +246,26 @@ func (t *Tunnel) Status() ([]PeerStatus, error) {
 	return parseStatus(raw)
 }
 
+// StaleAfter: a tunnel without a WireGuard handshake for this long is down.
+// (WireGuard re-handshakes at least every ~2.5 min while there is traffic.)
+const StaleAfter = 4 * time.Minute
+
+// LastHandshake returns the newest handshake with any peer, or the zero
+// time if there was none or the status cannot be read.
+func (t *Tunnel) LastHandshake() time.Time {
+	peers, err := t.Status()
+	if err != nil {
+		return time.Time{}
+	}
+	var latest time.Time
+	for _, p := range peers {
+		if p.LastHandshake.After(latest) {
+			latest = p.LastHandshake
+		}
+	}
+	return latest
+}
+
 func parseStatus(raw string) ([]PeerStatus, error) {
 	var peers []PeerStatus
 	var hsSec, hsNsec int64

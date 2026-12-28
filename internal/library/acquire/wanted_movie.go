@@ -48,7 +48,7 @@ func (w movieWant) evaluate(c release.Candidate, lim release.Limits) release.Dec
 }
 
 // claim refuses a multi-movie pack: it would be imported as this one movie.
-func (w movieWant) claim(_ context.Context, info release.Info) (grabTarget, error) {
+func (w movieWant) claim(_ context.Context, info release.Info, by chooser) (grabTarget, error) {
 	if w.movie.ID == 0 {
 		return grabTarget{}, fmt.Errorf("movie %q is not in the library: %w", w.movie.Title, apperr.ErrNotFound)
 	}
@@ -56,7 +56,7 @@ func (w movieWant) claim(_ context.Context, info release.Info) (grabTarget, erro
 		return grabTarget{}, apperr.Invalid("title", "%q is a multi-movie pack; download it from the collection instead", info.Raw)
 	}
 	id := w.movie.ID
-	return grabTarget{movieID: &id, movieIDs: []int64{id}}, nil
+	return grabTarget{movieID: &id, movieIDs: []int64{id}, by: by, replace: by == byUser}, nil
 }
 
 func movieTargetOf(m db.Movie) release.MovieTarget {
@@ -107,7 +107,8 @@ func (w collectionWant) evaluate(c release.Candidate, lim release.Limits) releas
 	return release.EvaluateMoviePack(c, t, lim)
 }
 
-func (w collectionWant) claim(ctx context.Context, info release.Info) (grabTarget, error) {
+// claim never replaces files: a pack fills in the movies that are missing.
+func (w collectionWant) claim(ctx context.Context, info release.Info, by chooser) (grabTarget, error) {
 	if w.anchor.ID == 0 {
 		return grabTarget{}, fmt.Errorf("movie %q is not in the library: %w", w.anchor.Title, apperr.ErrNotFound)
 	}
@@ -132,7 +133,7 @@ func (w collectionWant) claim(ctx context.Context, info release.Info) (grabTarge
 		ids = append(ids, w.anchor.ID)
 	}
 	anchor := w.anchor.ID
-	return grabTarget{movieID: &anchor, movieIDs: ids}, nil
+	return grabTarget{movieID: &anchor, movieIDs: ids, by: by}, nil
 }
 
 // movieCollection fetches the collection a TMDB movie belongs to, keeping
@@ -168,15 +169,22 @@ func releasedParts(parts []metadata.Movie, thisYear int) []metadata.Movie {
 }
 
 // SearchWantedMovies auto-searches every monitored movie without a file or
-// active download.
+// active download, except those left to the user after failures.
 func (s *Service) SearchWantedMovies(ctx context.Context) error {
 	wanted, err := s.store.ListWantedMovies(ctx)
 	if err != nil {
 		return fmt.Errorf("list wanted movies: %w", err)
 	}
+	history, err := s.failureHistory(ctx)
+	if err != nil {
+		return err
+	}
 	for _, m := range wanted {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if history.leftToUser(downloadItem{movie: true, id: m.ID}) {
+			continue
 		}
 		if _, err := s.autoSearch(ctx, movieWant{s: s, movie: m}, nil); err != nil {
 			s.log.Warn().Int64("movie", m.ID).Str("title", m.Title).Err(err).Msg("wanted search")

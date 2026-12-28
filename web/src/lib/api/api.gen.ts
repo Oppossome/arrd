@@ -1000,8 +1000,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Downloads a release for a target. The target's movie or series is first added to the library (unmonitored, default root folder) if it is not there; a collection's other released movies are added in that movie's root folder. A multi-movie pack is refused for a single movie target. */
+        /** @description Downloads a release for a target. The target's movie or series is first added to the library (unmonitored, default root folder) if it is not there; a collection's other released movies are added in that movie's root folder. A multi-movie pack is refused for a single movie target. Files the library already has for the target are replaced, and deleted, once the release is imported; a collection's existing movies are left alone. */
         post: operations["grabRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/grabs/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Downloads the user's own magnet link or .torrent file for a target, whatever its name says and without applying the quality limits. Otherwise it behaves like a grab: the title is added to the library if needed, and files it already has are replaced. If the release fails, arrd does not look for another one. */
+        post: operations["grabOwnRelease"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1663,6 +1680,17 @@ export interface components {
         GrabRequest: {
             target: components["schemas"]["ReleaseTarget"];
             release: components["schemas"]["ReleaseInput"];
+        };
+        /** @description Exactly one of magnet and torrent is required. */
+        OwnGrabRequest: {
+            target: components["schemas"]["ReleaseTarget"];
+            /** @description A magnet link. */
+            magnet?: string;
+            /**
+             * Format: byte
+             * @description The contents of a .torrent file, base64 encoded.
+             */
+            torrent?: string;
         };
         AutoSearchRequest: {
             target: components["schemas"]["ReleaseTarget"];
@@ -3896,6 +3924,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GrabRequest"];
+            };
+        };
+        responses: {
+            /** @description The started download. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Download"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    grabOwnRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnGrabRequest"];
             };
         };
         responses: {

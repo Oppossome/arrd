@@ -3,7 +3,6 @@ package importer
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -136,9 +135,7 @@ func TestCheckWritableDir(t *testing.T) {
 	if err := os.Mkdir(ro, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	// Mode bits cannot make a directory unwritable on Windows (only ACLs
-	// can), and root ignores them.
-	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+	if os.Geteuid() != 0 { // root ignores permissions
 		if err := CheckWritableDir(ro); err == nil {
 			t.Error("read-only dir accepted")
 		}
@@ -162,5 +159,51 @@ func TestTVNames(t *testing.T) {
 	files := VideoFiles([]File{{"a/ep1.mkv", 300 << 20}, {"a/Sample/ep1.mkv", 30 << 20}, {"a/ep1.nfo", 1}, {"a/tiny.mkv", 1 << 20}})
 	if len(files) != 1 || files[0].Path != "a/ep1.mkv" {
 		t.Errorf("VideoFiles = %+v", files)
+	}
+}
+
+func TestReplace(t *testing.T) {
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err.Error()
+		}
+		return string(b)
+	}
+	for _, mode := range []Mode{ModeHardlink, ModeCopy, ModeMove} {
+		dir := t.TempDir()
+		src, dst := filepath.Join(dir, "new.mkv"), filepath.Join(dir, "library.mkv")
+		tmp := dst + replacementSuffix
+		for path, body := range map[string]string{src: "new", dst: "old", tmp: "left over"} {
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Replace(src, dst, mode); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if got := read(dst); got != "new" {
+			t.Errorf("%s: destination holds %q", mode, got)
+		}
+		if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+			t.Errorf("%s: temporary file left behind", mode)
+		}
+	}
+
+	// A failure leaves the old file alone.
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "library.mkv")
+	if err := os.WriteFile(dst, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Replace(filepath.Join(dir, "missing.mkv"), dst, ModeCopy); err == nil || read(dst) != "old" {
+		t.Errorf("missing source: err %v, destination %q", err, read(dst))
+	}
+	// A move interrupted before the rename is finished, not lost.
+	if err := os.WriteFile(dst+replacementSuffix, []byte("moved"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Replace(filepath.Join(dir, "missing.mkv"), dst, ModeMove); err != nil || read(dst) != "moved" {
+		t.Errorf("interrupted move: err %v, destination %q", err, read(dst))
 	}
 }

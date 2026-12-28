@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import existing files · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<main>
+	<header class="page-head"><h1>Import existing files</h1></header>
+	<div id="scan" class="scan"></div>
+	<div id="import-bar"></div>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script>
+	// ?folder= limits the scan to one folder.
+	const folder = query.get('folder') ?? '';
+	const view = { scanning: true, found: [], already: [], picks: {}, skipped: new Set(), getMissing: false, imported: 0 };
+
+	const place = folder ? `<span class="mono">${escapeHTML(folder)}</span>` : 'your movie and show folders';
+	const named = (item) => `${item.title} (${item.year})`;
+
+	/** Entries by what they need from you. Your own pick settles any doubt. */
+	function groups() {
+		const result = { check: [], unknown: [], ready: [], skipped: [] };
+		view.found.forEach((entry, i) => {
+			const row = { ...entry, i, item: view.picks[i] ?? entry.item, picked: i in view.picks };
+			const group = view.skipped.has(i) ? 'skipped' : row.picked || !row.why ? 'ready' : row.item ? 'check' : 'unknown';
+			result[group].push(row);
+		});
+		return result;
+	}
+
+	const contents = ({ kind, file, have }) => (kind === 'movie' ? `${file.quality} · ${file.size} GB` : plural(Object.values(have).reduce((a, b) => a + b, 0), 'episode'));
+	const skipButton = (row) => button('Leave out', 'skip', row.i, { cls: 'sm quiet', name: `Leave out ${row.path}` });
+
+	function scanRow(row, title, note, actions) {
+		const item = row.item && find(row.kind, row.item);
+		return `<li><div class="thumb">${item ? artwork(item, true) : icon(row.kind === 'movie' ? 'film' : 'tv')}</div>
+			<div class="dl-text"><div class="dl-title">${title}</div>${note ? `<span class="small">${note}</span>` : ''}
+			<span class="mono">${row.path}</span><span class="facts"><span>${contents(row)}</span></span></div>
+			<div class="dl-actions">${actions}</div></li>`;
+	}
+	const list = (title, note, rows) => (rows.length ? `<section class="section" aria-label="${title}"><div class="section-head"><h2>${title}</h2><span class="muted">${rows.length}</span></div>${note ? `<p class="small muted">${note}</p>` : ''}<ul class="downloads">${rows.join('')}</ul></section>` : '');
+
+	const missingIn = (rows) => rows.filter((r) => r.kind === 'show').reduce((sum, r) => {
+		const show = find('show', r.item);
+		return sum + seasonNumbers(show).reduce((n, s) => n + episodeNumbers.filter((e) => e > (r.have[s] ?? 0) && !releaseDate('show', show, s, e)).length, 0);
+	}, 0);
+
+	function drawResults() {
+		const g = groups();
+		if (!view.found.length) return `<div class="empty"><strong>Nothing new in ${place}</strong><p>${view.already.length ? `All ${plural(view.already.length, 'title')} found are already in your library.` : 'No video files were found.'}</p><div class="actions">${button('Scan again', 'scan')}<a class="btn" href="index.html">Go to library</a></div></div>`;
+		return `<p>${`Found ${plural(view.found.length, 'new title')} in ${place}.`}${view.already.length ? ` ${view.already.length} more ${view.already.length === 1 ? 'is' : 'are'} already in your library.` : ''} <span class="muted">Files stay where they are and keep their names.</span></p>
+			${list('Check these', 'arrd has a guess, but isn’t sure.', g.check.map((r) => scanRow(r, `Is this ${named(find(r.kind, r.item))}?`, r.why, button('Yes', 'accept', r.i, { cls: 'sm', name: `Yes, ${r.path} is ${find(r.kind, r.item).title}` }) + button('Choose another…', 'match', r.i, { cls: 'sm', name: `Choose another title for ${r.path}` }) + skipButton(r))))}
+			${list('Not recognized', 'Say what these are, or leave them out.', g.unknown.map((r) => scanRow(r, r.path.split('/').at(-1), r.why, button('Find title…', 'match', r.i, { cls: 'sm', name: `Find the title for ${r.path}` }) + skipButton(r))))}
+			${list('Ready to import', '', g.ready.map((r) => {
+				const item = find(r.kind, r.item);
+				return scanRow(r, named(item), item.owned ? 'In your library, missing until now' : '', button('Change…', 'match', r.i, { cls: 'sm quiet', name: `Change the title for ${r.path}` }) + skipButton(r));
+			}))}
+			${list('Left out', '', g.skipped.map((r) => scanRow(r, r.path.split('/').at(-1), '', button('Undo', 'unskip', r.i, { cls: 'sm', name: `Stop leaving out ${r.path}` }))))}`;
+	}
+
+	function drawBar() {
+		const g = groups();
+		if (view.scanning || view.imported || !view.found.length) return '';
+		const rest = g.check.length + g.unknown.length;
+		const gaps = missingIn(g.ready);
+		return `<div class="import-bar">
+			${gaps ? toggle('get-missing', `Also get ${plural(gaps, 'missing episode')}<small>Off: arrd only gets new episodes of these shows</small>`, view.getMissing) : ''}
+			<div class="actions">${button(g.ready.length ? `Import ${plural(g.ready.length, 'title')}` : 'Nothing to import yet', 'import', '', { cls: 'primary', extra: g.ready.length ? '' : 'aria-disabled="true"' })}
+			${rest ? `<span class="small muted">${rest} still to settle ${rest === 1 ? 'is' : 'are'} left out</span>` : ''}</div></div>`;
+	}
+
+	function draw() {
+		$('main').setAttribute('aria-busy', String(view.scanning));
+		if (view.scanning) render($('#scan'), `<div class="empty"><span class="spinner" aria-hidden="true"></span><strong>Looking through ${place}…</strong><p>Large libraries take a few minutes. Nothing is changed until you import.</p></div>`);
+		else if (view.imported) {
+			const left = scanFolders(folder).found.length;
+			render($('#scan'), `<div class="empty">${icon('check', 28)}<strong>Imported ${plural(view.imported, 'title')}</strong><p>Nothing was moved or renamed.${left ? ` ${plural(left, 'title')} ${left === 1 ? 'was' : 'were'} left out. You can import again any time from Settings, under Folders.` : ''}</p>
+				<div class="actions"><a class="btn primary" href="index.html">Go to library</a>${left ? button('Import the rest…', 'scan') : ''}</div></div>`);
+		} else render($('#scan'), drawResults());
+		render($('#import-bar'), drawBar());
+	}
+
+	function scan() {
+		Object.assign(view, { scanning: true, picks: {}, skipped: new Set(), imported: 0 });
+		draw();
+		setTimeout(() => {
+			Object.assign(view, scanFolders(folder), { scanning: false });
+			draw();
+			announce(view.found.length ? `Found ${plural(view.found.length, 'new title')}` : 'Nothing new found');
+		}, 1400);
+	}
+
+	/** Lets you say what a file is. */
+	function openMatch(i) {
+		const entry = view.found[i];
+		const dialog = openDialog('Which title is this?', `<div class="dialog-body"><p class="mono">${entry.path}</p>
+			<label class="search">${icon('search', 16)}<span class="visually-hidden">Search ${entry.kind}s</span><input type="search" placeholder="Search ${entry.kind}s"></label>
+			<ul class="downloads" id="matches"></ul></div>`, '', 'narrow');
+		const input = $('input', dialog);
+		// Start from the name on disk, without the year that may be wrong.
+		const name = entry.path.split('/').at(-1).replace(/ \(\d+\)$/, '');
+		input.value = entry.item ? name : '';
+		const drawMatches = () => {
+			const text = input.value.trim().toLowerCase();
+			const matches = (entry.kind === 'movie' ? state.movies : state.shows).filter((x) => x.title.toLowerCase().includes(text) && !hasFiles(entry.kind, x));
+			$('#matches', dialog).innerHTML = matches.length
+				? matches.map((x) => `<li class="match"><div class="thumb">${artwork(x, true)}</div><span>${named(x)}</span><button class="btn sm" data-pick="${x.id}" aria-label="Choose ${named(x)}">Choose</button></li>`).join('')
+				: `<li class="muted small">No ${entry.kind} matches</li>`;
+		};
+		drawMatches();
+		input.addEventListener('input', drawMatches);
+		dialog.addEventListener('click', (e) => {
+			const id = e.target.closest('[data-pick]')?.dataset.pick;
+			if (!id) return;
+			view.picks[i] = Number(id);
+			view.skipped.delete(i);
+			draw();
+			dialog.close();
+			announce(`${find(entry.kind, id).title} is ready to import`);
+		});
+		input.focus();
+	}
+
+	Object.assign(ACTIONS, {
+		scan,
+		match: (i) => openMatch(Number(i)),
+		accept(i) {
+			view.picks[i] = view.found[i].item;
+			draw();
+			announce(`${find(view.found[i].kind, view.found[i].item).title} is ready to import`);
+		},
+		skip(i) {
+			view.skipped.add(Number(i));
+			draw();
+			announce('Left out');
+		},
+		unskip(i) {
+			view.skipped.delete(Number(i));
+			draw();
+		},
+		import() {
+			const { ready } = groups();
+			view.imported = ready.length;
+			importEntries(ready, view.getMissing);
+			scrollTo(0, 0);
+			focusKey('index.html', $('#scan'));
+			announce(`Imported ${plural(ready.length, 'title')}`);
+		}
+	});
+	document.addEventListener('change', (e) => {
+		if (e.target.id === 'get-missing') view.getMissing = e.target.checked;
+	});
+	startPage(draw, () => 'library');
+	scan();
+</script>
+</body>
+</html>

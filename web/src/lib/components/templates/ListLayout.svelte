@@ -26,6 +26,8 @@
 <style>
 	.list-layout {
 		display: grid;
+		/* minmax(0, …) lets wide rows like tabs scroll instead of stretching the page. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-5);
 	}
 	.header {

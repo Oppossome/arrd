@@ -14,24 +14,26 @@ type AppSetting struct {
 }
 
 type Download struct {
-	ID            int64
-	MovieID       *int64
-	SeriesID      *int64
-	IndexerID     *int64
-	InfoHash      string
-	ReleaseTitle  string
-	Quality       string
-	Size          int64
-	Magnet        *string
-	Metainfo      []byte
-	IncompleteDir string
-	CompleteDir   string
-	Status        string
-	Paused        bool
-	Error         *string
-	AddedAt       string
-	CompletedAt   *string
-	ImportedAt    *string
+	ID              int64
+	MovieID         *int64
+	SeriesID        *int64
+	IndexerID       *int64
+	InfoHash        string
+	ReleaseTitle    string
+	Quality         string
+	Size            int64
+	Magnet          *string
+	Metainfo        []byte
+	IncompleteDir   string
+	CompleteDir     string
+	Status          string
+	Paused          bool
+	Error           *string
+	AddedAt         string
+	CompletedAt     *string
+	ImportedAt      *string
+	IdleSeconds     int64
+	ReplaceExisting bool
 }
 
 type DownloadItem struct {
@@ -57,6 +59,18 @@ type Episode struct {
 	Monitored   bool
 	FilePath    *string
 	FileQuality *string
+}
+
+type FailedRelease struct {
+	ID           int64
+	InfoHash     string
+	ReleaseTitle string
+	IndexerID    *int64
+	MovieID      *int64
+	EpisodeID    *int64
+	Own          bool
+	Reason       string
+	FailedAt     string
 }
 
 type Indexer struct {

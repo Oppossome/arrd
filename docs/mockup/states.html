@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>States · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body class="plain">
+<!-- Not part of the design: shortcuts to states that are hard to reach by clicking. -->
+<main>
+	<h1>Mockup states</h1>
+	<p class="muted">What you do in the mockup carries between pages until you close the tab. Every link here starts from fresh data.</p>
+	<ul class="rows">
+		<li><a href="index.html?reset">Start over</a></li>
+		<li><a href="index.html?reset&vpn=down">VPN disconnected, downloads stopped</a></li>
+		<li><a href="setup.html?reset&library=empty">First run, setup</a></li>
+		<li><a href="index.html?reset&library=empty">Empty library, after setup</a></li>
+		<li><a href="import.html?reset&library=empty">Import existing files, nothing in the library yet</a></li>
+		<li><a href="import.html?reset">Import existing files, most already in the library</a></li>
+		<li><a href="index.html?reset&status=missing">Library, only what’s missing</a></li>
+		<li><a href="movie.html?reset&id=1">Movie you have</a></li>
+		<li><a href="movie.html?reset&id=2">Movie downloading</a></li>
+		<li><a href="movie.html?reset&id=10">Movie importing</a></li>
+		<li><a href="movie.html?reset&id=6">Movie with a failed download</a></li>
+		<li><a href="movie.html?reset&id=3">Missing movie whose search finds nothing acceptable</a></li>
+		<li><a href="movie.html?reset&id=8">Movie that isn’t monitored</a></li>
+		<li><a href="movie.html?reset&id=17">Movie that isn’t out yet</a></li>
+		<li><a href="show.html?reset&id=9">Show with episodes still to air</a></li>
+		<li><a href="movie.html?reset&id=11">Movie not in the library</a></li>
+		<li><a href="show.html?reset&id=3">Show that is both downloading and missing episodes</a></li>
+		<li><a href="show.html?reset&id=5&season=1">Show with many missing episodes</a></li>
+		<li><a href="show.html?reset&id=7">Show not in the library</a></li>
+	</ul>
+</main>
+</body>
+</html>
