@@ -17,10 +17,20 @@
 
 <style>
 	.poster {
+		position: relative;
 		aspect-ratio: var(--poster-ratio);
 		border-radius: var(--radius-md);
 		overflow: hidden;
 		background: var(--color-surface-raised);
+	}
+	/* A hairline edge, so dark artwork doesn't dissolve into the page. */
+	.poster::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px var(--color-hairline);
+		pointer-events: none;
 	}
 	img {
 		width: 100%;

@@ -128,3 +128,34 @@ VALUES (1, 10, 'aaaa', 'The.Glass.Orchard.1999.1080p.BluRay.x264-GRP', 'Bluray-1
 		t.Error("a failure for neither a movie nor an episode was accepted")
 	}
 }
+
+// TestUpgradeFromVersion3 checks that titles and files from before 0004 are
+// kept, count as out, and are picked up to have their new facts filled in.
+func TestUpgradeFromVersion3(t *testing.T) {
+	ctx := context.Background()
+	st, _ := upgradeFrom(t, 3, `
+INSERT INTO root_folders (id, media_type, path) VALUES (1, 'movie', '/m'), (2, 'tv', '/t');
+INSERT INTO movies (id, tmdb_id, title, root_folder_id) VALUES (10, 900001, 'The Glass Orchard', 1);
+INSERT INTO movies (id, tmdb_id, title, root_folder_id, file_path) VALUES (11, 900002, 'Paper Lanterns', 1, '/m/lanterns.mkv');
+INSERT INTO series (id, tmdb_id, title, root_folder_id, monitored) VALUES (20, 800001, 'Harbor Watch', 2, 0);
+INSERT INTO episodes (id, series_id, season, episode, file_path) VALUES (31, 20, 1, 1, '/t/e1.mkv');`)
+
+	wanted, err := st.ListWantedMovies(ctx, "2026-11-23")
+	if err != nil || len(wanted) != 1 || wanted[0].ID != 10 || wanted[0].Rating != nil {
+		t.Errorf("wanted = %+v, %v", wanted, err)
+	}
+	stale, err := st.ListMoviesToRefresh(ctx, db.ListMoviesToRefreshParams{Before: "2026-11-16T00:00:00Z", Today: "2026-11-23"})
+	if err != nil || len(stale) != 2 {
+		t.Errorf("movies to refresh = %+v, %v", stale, err)
+	}
+	if series, err := st.ListSeriesToRefresh(ctx); err != nil || len(series) != 1 {
+		t.Errorf("series to refresh = %+v, %v; want the unmonitored one without a rating", series, err)
+	}
+	movies, err := st.ListMoviesMissingFileSize(ctx)
+	if err != nil || len(movies) != 1 || movies[0].ID != 11 {
+		t.Errorf("movies without a size = %+v, %v", movies, err)
+	}
+	if eps, err := st.ListEpisodesMissingFileSize(ctx); err != nil || len(eps) != 1 {
+		t.Errorf("episodes without a size = %+v, %v", eps, err)
+	}
+}

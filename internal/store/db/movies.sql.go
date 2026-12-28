@@ -21,9 +21,10 @@ func (q *Queries) CountMoviesInRootFolder(ctx context.Context, rootFolderID int6
 }
 
 const createMovie = `-- name: CreateMovie :one
-INSERT INTO movies (tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-RETURNING id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at
+INSERT INTO movies (tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, rating, available_from, last_refreshed_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+        strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+RETURNING id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size
 `
 
 type CreateMovieParams struct {
@@ -37,6 +38,8 @@ type CreateMovieParams struct {
 	BackdropPath  string
 	RootFolderID  int64
 	Monitored     bool
+	Rating        *float64
+	AvailableFrom *string
 }
 
 func (q *Queries) CreateMovie(ctx context.Context, arg CreateMovieParams) (Movie, error) {
@@ -51,6 +54,8 @@ func (q *Queries) CreateMovie(ctx context.Context, arg CreateMovieParams) (Movie
 		arg.BackdropPath,
 		arg.RootFolderID,
 		arg.Monitored,
+		arg.Rating,
+		arg.AvailableFrom,
 	)
 	var i Movie
 	err := row.Scan(
@@ -68,6 +73,10 @@ func (q *Queries) CreateMovie(ctx context.Context, arg CreateMovieParams) (Movie
 		&i.FilePath,
 		&i.FileQuality,
 		&i.AddedAt,
+		&i.Rating,
+		&i.AvailableFrom,
+		&i.LastRefreshedAt,
+		&i.FileSize,
 	)
 	return i, err
 }
@@ -85,7 +94,7 @@ func (q *Queries) DeleteMovie(ctx context.Context, id int64) (int64, error) {
 }
 
 const getMovie = `-- name: GetMovie :one
-SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at FROM movies WHERE id = ?1
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies WHERE id = ?1
 `
 
 func (q *Queries) GetMovie(ctx context.Context, id int64) (Movie, error) {
@@ -106,12 +115,16 @@ func (q *Queries) GetMovie(ctx context.Context, id int64) (Movie, error) {
 		&i.FilePath,
 		&i.FileQuality,
 		&i.AddedAt,
+		&i.Rating,
+		&i.AvailableFrom,
+		&i.LastRefreshedAt,
+		&i.FileSize,
 	)
 	return i, err
 }
 
 const getMovieByTMDBID = `-- name: GetMovieByTMDBID :one
-SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at FROM movies WHERE tmdb_id = ?1
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies WHERE tmdb_id = ?1
 `
 
 func (q *Queries) GetMovieByTMDBID(ctx context.Context, tmdbID int64) (Movie, error) {
@@ -132,12 +145,16 @@ func (q *Queries) GetMovieByTMDBID(ctx context.Context, tmdbID int64) (Movie, er
 		&i.FilePath,
 		&i.FileQuality,
 		&i.AddedAt,
+		&i.Rating,
+		&i.AvailableFrom,
+		&i.LastRefreshedAt,
+		&i.FileSize,
 	)
 	return i, err
 }
 
 const listMovies = `-- name: ListMovies :many
-SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at FROM movies ORDER BY title, year
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies ORDER BY title, year
 `
 
 func (q *Queries) ListMovies(ctx context.Context) ([]Movie, error) {
@@ -164,6 +181,10 @@ func (q *Queries) ListMovies(ctx context.Context) ([]Movie, error) {
 			&i.FilePath,
 			&i.FileQuality,
 			&i.AddedAt,
+			&i.Rating,
+			&i.AvailableFrom,
+			&i.LastRefreshedAt,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -179,7 +200,7 @@ func (q *Queries) ListMovies(ctx context.Context) ([]Movie, error) {
 }
 
 const listMoviesMissingBackdrop = `-- name: ListMoviesMissingBackdrop :many
-SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at FROM movies WHERE backdrop_path = '' ORDER BY id
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies WHERE backdrop_path = '' ORDER BY id
 `
 
 func (q *Queries) ListMoviesMissingBackdrop(ctx context.Context) ([]Movie, error) {
@@ -206,6 +227,10 @@ func (q *Queries) ListMoviesMissingBackdrop(ctx context.Context) ([]Movie, error
 			&i.FilePath,
 			&i.FileQuality,
 			&i.AddedAt,
+			&i.Rating,
+			&i.AvailableFrom,
+			&i.LastRefreshedAt,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -220,19 +245,12 @@ func (q *Queries) ListMoviesMissingBackdrop(ctx context.Context) ([]Movie, error
 	return items, nil
 }
 
-const listWantedMovies = `-- name: ListWantedMovies :many
-SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at FROM movies
-WHERE monitored = 1 AND file_path IS NULL
-  AND NOT EXISTS (
-      SELECT 1 FROM download_items di
-      JOIN downloads d ON d.id = di.download_id
-      WHERE di.movie_id = movies.id AND d.status IN ('downloading', 'completed')
-  )
-ORDER BY added_at
+const listMoviesMissingFileSize = `-- name: ListMoviesMissingFileSize :many
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies WHERE file_path IS NOT NULL AND file_size IS NULL ORDER BY id
 `
 
-func (q *Queries) ListWantedMovies(ctx context.Context) ([]Movie, error) {
-	rows, err := q.db.QueryContext(ctx, listWantedMovies)
+func (q *Queries) ListMoviesMissingFileSize(ctx context.Context) ([]Movie, error) {
+	rows, err := q.db.QueryContext(ctx, listMoviesMissingFileSize)
 	if err != nil {
 		return nil, err
 	}
@@ -255,6 +273,122 @@ func (q *Queries) ListWantedMovies(ctx context.Context) ([]Movie, error) {
 			&i.FilePath,
 			&i.FileQuality,
 			&i.AddedAt,
+			&i.Rating,
+			&i.AvailableFrom,
+			&i.LastRefreshedAt,
+			&i.FileSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMoviesToRefresh = `-- name: ListMoviesToRefresh :many
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies
+WHERE last_refreshed_at IS NULL OR last_refreshed_at < CAST(?1 AS TEXT)
+   OR (file_path IS NULL AND available_from > CAST(?2 AS TEXT))
+ORDER BY id
+`
+
+type ListMoviesToRefreshParams struct {
+	Before string
+	Today  string
+}
+
+// Movies whose rating and dates were last read before @before, or that are
+// still to come out, whose date may move.
+func (q *Queries) ListMoviesToRefresh(ctx context.Context, arg ListMoviesToRefreshParams) ([]Movie, error) {
+	rows, err := q.db.QueryContext(ctx, listMoviesToRefresh, arg.Before, arg.Today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Movie{}
+	for rows.Next() {
+		var i Movie
+		if err := rows.Scan(
+			&i.ID,
+			&i.TMDBID,
+			&i.IMDBID,
+			&i.Title,
+			&i.OriginalTitle,
+			&i.Year,
+			&i.Overview,
+			&i.PosterPath,
+			&i.BackdropPath,
+			&i.RootFolderID,
+			&i.Monitored,
+			&i.FilePath,
+			&i.FileQuality,
+			&i.AddedAt,
+			&i.Rating,
+			&i.AvailableFrom,
+			&i.LastRefreshedAt,
+			&i.FileSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWantedMovies = `-- name: ListWantedMovies :many
+SELECT id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size FROM movies
+WHERE monitored = 1 AND file_path IS NULL
+  AND (available_from IS NULL OR available_from <= CAST(?1 AS TEXT))
+  AND NOT EXISTS (
+      SELECT 1 FROM download_items di
+      JOIN downloads d ON d.id = di.download_id
+      WHERE di.movie_id = movies.id AND d.status IN ('downloading', 'completed')
+  )
+ORDER BY added_at
+`
+
+// Monitored movies without a file that are out by @today and are not part of
+// an active download.
+func (q *Queries) ListWantedMovies(ctx context.Context, today string) ([]Movie, error) {
+	rows, err := q.db.QueryContext(ctx, listWantedMovies, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Movie{}
+	for rows.Next() {
+		var i Movie
+		if err := rows.Scan(
+			&i.ID,
+			&i.TMDBID,
+			&i.IMDBID,
+			&i.Title,
+			&i.OriginalTitle,
+			&i.Year,
+			&i.Overview,
+			&i.PosterPath,
+			&i.BackdropPath,
+			&i.RootFolderID,
+			&i.Monitored,
+			&i.FilePath,
+			&i.FileQuality,
+			&i.AddedAt,
+			&i.Rating,
+			&i.AvailableFrom,
+			&i.LastRefreshedAt,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -284,24 +418,61 @@ func (q *Queries) SetMovieBackdrop(ctx context.Context, arg SetMovieBackdropPara
 }
 
 const setMovieFile = `-- name: SetMovieFile :exec
-UPDATE movies SET file_path = ?1, file_quality = ?2 WHERE id = ?3
+UPDATE movies SET file_path = ?1, file_quality = ?2, file_size = ?3 WHERE id = ?4
 `
 
 type SetMovieFileParams struct {
 	FilePath    *string
 	FileQuality *string
+	FileSize    *int64
 	ID          int64
 }
 
 func (q *Queries) SetMovieFile(ctx context.Context, arg SetMovieFileParams) error {
-	_, err := q.db.ExecContext(ctx, setMovieFile, arg.FilePath, arg.FileQuality, arg.ID)
+	_, err := q.db.ExecContext(ctx, setMovieFile,
+		arg.FilePath,
+		arg.FileQuality,
+		arg.FileSize,
+		arg.ID,
+	)
+	return err
+}
+
+const setMovieFileSize = `-- name: SetMovieFileSize :exec
+UPDATE movies SET file_size = ?1 WHERE id = ?2
+`
+
+type SetMovieFileSizeParams struct {
+	FileSize *int64
+	ID       int64
+}
+
+func (q *Queries) SetMovieFileSize(ctx context.Context, arg SetMovieFileSizeParams) error {
+	_, err := q.db.ExecContext(ctx, setMovieFileSize, arg.FileSize, arg.ID)
+	return err
+}
+
+const updateMovieFacts = `-- name: UpdateMovieFacts :exec
+UPDATE movies SET rating = ?1, available_from = ?2,
+    last_refreshed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+WHERE id = ?3
+`
+
+type UpdateMovieFactsParams struct {
+	Rating        *float64
+	AvailableFrom *string
+	ID            int64
+}
+
+func (q *Queries) UpdateMovieFacts(ctx context.Context, arg UpdateMovieFactsParams) error {
+	_, err := q.db.ExecContext(ctx, updateMovieFacts, arg.Rating, arg.AvailableFrom, arg.ID)
 	return err
 }
 
 const updateMovieSettings = `-- name: UpdateMovieSettings :one
 UPDATE movies SET monitored = ?1, root_folder_id = ?2
 WHERE id = ?3
-RETURNING id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at
+RETURNING id, tmdb_id, imdb_id, title, original_title, year, overview, poster_path, backdrop_path, root_folder_id, monitored, file_path, file_quality, added_at, rating, available_from, last_refreshed_at, file_size
 `
 
 type UpdateMovieSettingsParams struct {
@@ -328,6 +499,10 @@ func (q *Queries) UpdateMovieSettings(ctx context.Context, arg UpdateMovieSettin
 		&i.FilePath,
 		&i.FileQuality,
 		&i.AddedAt,
+		&i.Rating,
+		&i.AvailableFrom,
+		&i.LastRefreshedAt,
+		&i.FileSize,
 	)
 	return i, err
 }

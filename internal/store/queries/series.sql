@@ -1,8 +1,9 @@
 -- name: ListSeries :many
 SELECT * FROM series ORDER BY title, year;
 
--- name: ListMonitoredSeries :many
-SELECT * FROM series WHERE monitored = 1 ORDER BY title;
+-- Monitored series, and those whose rating was never read.
+-- name: ListSeriesToRefresh :many
+SELECT * FROM series WHERE monitored = 1 OR rating IS NULL ORDER BY title;
 
 -- name: GetSeries :one
 SELECT * FROM series WHERE id = @id;
@@ -11,15 +12,15 @@ SELECT * FROM series WHERE id = @id;
 SELECT * FROM series WHERE tmdb_id = @tmdb_id;
 
 -- name: CreateSeries :one
-INSERT INTO series (tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored)
-VALUES (@tmdb_id, @tvdb_id, @imdb_id, @title, @original_title, @year, @overview, @status, @poster_path, @backdrop_path, @root_folder_id, @monitored)
+INSERT INTO series (tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, rating)
+VALUES (@tmdb_id, @tvdb_id, @imdb_id, @title, @original_title, @year, @overview, @status, @poster_path, @backdrop_path, @root_folder_id, @monitored, @rating)
 RETURNING *;
 
 -- name: UpdateSeriesMetadata :exec
 UPDATE series SET
     tvdb_id = @tvdb_id, imdb_id = @imdb_id, title = @title, original_title = @original_title,
     year = @year, overview = @overview, status = @status, poster_path = @poster_path, backdrop_path = @backdrop_path,
-    last_refreshed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+    rating = @rating, last_refreshed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 WHERE id = @id;
 
 -- name: UpdateSeriesSettings :one
@@ -57,7 +58,7 @@ UPDATE episodes SET monitored = @monitored WHERE id = @id;
 UPDATE episodes SET monitored = @monitored WHERE series_id = @series_id AND season = @season;
 
 -- name: SetEpisodeFile :exec
-UPDATE episodes SET file_path = @file_path, file_quality = @file_quality WHERE id = @id;
+UPDATE episodes SET file_path = @file_path, file_quality = @file_quality, file_size = @file_size WHERE id = @id;
 
 -- Monitored episodes without a file that have aired by @today and are not
 -- part of an active download.
@@ -78,3 +79,12 @@ SELECT * FROM series WHERE backdrop_path = '' ORDER BY id;
 
 -- name: SetSeriesBackdrop :exec
 UPDATE series SET backdrop_path = @backdrop_path WHERE id = @id;
+
+-- name: ListEpisodesWithFile :many
+SELECT * FROM episodes WHERE file_path IS NOT NULL ORDER BY id;
+
+-- name: ListEpisodesMissingFileSize :many
+SELECT * FROM episodes WHERE file_path IS NOT NULL AND file_size IS NULL ORDER BY id;
+
+-- name: SetEpisodeFileSize :exec
+UPDATE episodes SET file_size = @file_size WHERE id = @id;

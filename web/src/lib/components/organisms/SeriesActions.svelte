@@ -3,9 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { Badge, Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
 	import { ConfirmDialog, ErrorMessage, MonitorToggle } from '#lib/components/molecules/index.js';
-	import { LIBRARY } from '#lib/nav/links.js';
-	import { timeAgo } from '#lib/utils/format.js';
+	import { DOWNLOADS, LIBRARY } from '#lib/nav/links.js';
+	import { formatBytes, timeAgo } from '#lib/utils/format.js';
 	import { queries, useMutation } from '#lib/api/query.js';
+	import { itemDownloads, needsAttention } from '#lib/domain/downloads.js';
+	import { episodeTotals, seriesItem } from '#lib/domain/library.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 
@@ -17,28 +19,53 @@
 	let { id, ondownload }: Props = $props();
 
 	const series = createQuery(() => queries.series(id));
+	const queue = createQuery(() => queries.queue({ seriesId: id }));
+	const download = $derived(itemDownloads(queue.data ?? []).series.get(id));
+	const downloading = $derived(download?.kind === 'active' ? download.episodes : 0);
+	const failed = $derived(needsAttention(queue.data ?? []).length);
 	const monitor = useMutation('setSeriesMonitored');
 	const refresh = useMutation('refreshSeries');
 	const search = useMutation('autoSearch');
 	const del = useMutation('deleteSeries');
 	let confirming = $state(false);
+
+	function getMissing(tmdbId: number) {
+		search.mutate({ kind: 'series', tmdb_id: tmdbId }, {
+			onSuccess: (r) => {
+				const n = r.grabbed.length;
+				toasts.push(n > 0 ? 'success' : 'info', n > 0 ? `Started ${n} download${n === 1 ? '' : 's'}` : 'No acceptable release found');
+			}
+		});
+	}
 </script>
 
 {#if series.isError}
 	<ErrorMessage error={series.error} />
 {:else if series.data}
 	{@const s = series.data}
+	{@const total = episodeTotals(s)}
+	{@const missing = seriesItem(s, download).missing}
 	<div class="stack">
+		<div class="status">
+			<Text size="sm" as="span">{total.have} of {total.aired} episodes</Text>
+			{#if s.size_on_disk > 0}<Text size="sm" tone="muted" as="span">{formatBytes(s.size_on_disk)}</Text>{/if}
+			{#if downloading > 0}<Badge tone="info">{downloading} downloading</Badge>{/if}
+			{#if missing > 0}<Badge tone="warning">{missing} missing</Badge>{/if}
+			{#if failed > 0}<Badge tone="danger">{failed} failed</Badge>{/if}
+			{#if !s.monitored}<Badge>Not monitored</Badge>{/if}
+			{#if s.status}<Text size="sm" tone="muted" as="span">{s.status}</Text>{/if}
+		</div>
 		<div class="actions">
-			<Button
-				variant="primary"
-				loading={search.isPending}
-				onclick={() => search.mutate({ kind: 'series', tmdb_id: s.tmdb_id }, { onSuccess: () => toasts.push('info', 'Search finished; see Activity for grabs') })}
-				><Icon name="search" />Search wanted episodes</Button
-			>
+			{#if missing > 0}
+				<Button variant="primary" loading={search.isPending} onclick={() => getMissing(s.tmdb_id)}>
+					<Icon name="download" />Get {missing} missing
+				</Button>
+			{:else if download?.kind === 'active'}
+				<Button variant="primary" href={DOWNLOADS}>View downloads</Button>
+			{/if}
 			{#if ondownload}
 				<Button onclick={() => ondownload({ title: `${s.title} · Whole series`, target: { kind: 'series', tmdb_id: s.tmdb_id } })}>
-					<Icon name="download" />Download series
+					Choose series pack…
 				</Button>
 			{/if}
 			<MonitorToggle
@@ -48,54 +75,39 @@
 				disabled={monitor.isPending}
 				onchange={(v) => monitor.mutate({ id, monitored: v })}
 			/>
-			<span class="end">
-				<IconButton
-					icon="refresh"
-					label="Refresh metadata"
-					spinning={refresh.isPending}
-					onclick={() => refresh.mutate(id)}
-				/>
-				<IconButton icon="trash" tone="danger" label="Delete series" onclick={() => (confirming = true)} />
-			</span>
-		</div>
-		<div class="meta">
-			{#if s.status}<Badge>{s.status}</Badge>{/if}
-			<Text size="xs" tone="muted" as="span">Metadata refreshed {timeAgo(s.last_refreshed_at ?? s.added_at)}</Text>
+			<IconButton
+				icon="refresh"
+				label="Refresh metadata"
+				title="Refresh metadata (last refreshed {timeAgo(s.last_refreshed_at ?? s.added_at)})"
+				spinning={refresh.isPending}
+				onclick={() => refresh.mutate(id)}
+			/>
+			<IconButton icon="trash" tone="danger" label="Remove from library" onclick={() => (confirming = true)} />
 		</div>
 	</div>
 	<ConfirmDialog
 		open={confirming}
-		title="Delete {s.title}?"
-		confirmLabel="Delete"
+		title="Remove {s.title}?"
+		confirmLabel="Remove from library"
 		danger
 		busy={del.isPending}
 		onconfirm={() => del.mutate(id, { onSuccess: () => void goto(LIBRARY) })}
 		oncancel={() => (confirming = false)}
 	>
-		<Text size="sm">The series and its episodes are removed from the library. Files on disk are not deleted.</Text>
+		<Text size="sm">It’s removed from your library and arrd stops looking for it. Files on disk are not deleted.</Text>
 	</ConfirmDialog>
 {/if}
 
 <style>
 	.stack {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-4);
 	}
+	.status,
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
-	}
-	.end {
-		display: flex;
-		gap: var(--space-1);
-		margin-left: auto;
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
+		gap: var(--space-2) var(--space-3);
 	}
 </style>

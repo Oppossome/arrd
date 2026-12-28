@@ -180,7 +180,7 @@ func (s *Service) claimEpisodes(ctx context.Context, series db.Series, info rele
 		return grabTarget{}, fmt.Errorf("series %q is not in the library: %w", series.Title, apperr.ErrNotFound)
 	}
 	if !info.IsTV {
-		return grabTarget{}, apperr.Invalid("title", "%q is not a TV release", info.Raw)
+		return grabTarget{}, apperr.Invalid("title", "%q has no season or episode in its name", info.Raw)
 	}
 	var eps []db.Episode
 	var err error

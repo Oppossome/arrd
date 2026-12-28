@@ -31,6 +31,8 @@ type Series struct {
 	Monitored       bool           `json:"monitored"`
 	AddedAt         string         `json:"added_at"`
 	LastRefreshedAt *string        `json:"last_refreshed_at,omitempty"`
+	Rating          *float64       `json:"rating,omitempty"` // TMDB's average score, 0-10; nil if unknown
+	SizeOnDisk      int64          `json:"size_on_disk"`     // bytes in all its files
 	Seasons         []SeasonStatus `json:"seasons"`
 }
 
@@ -41,6 +43,8 @@ type SeasonStatus struct {
 	Downloaded int  `json:"downloaded"`
 	Monitored  int  `json:"monitored"` // monitored episodes
 	Aired      int  `json:"aired"`
+	Missing    int  `json:"missing"`  // monitored, aired and without a file
+	Upcoming   int  `json:"upcoming"` // with an air date still to come
 	Complete   bool `json:"complete"` // every aired episode has a file
 }
 
@@ -55,13 +59,14 @@ type Episode struct {
 	Monitored   bool    `json:"monitored"`
 	FilePath    *string `json:"file_path,omitempty"`
 	FileQuality *string `json:"file_quality,omitempty"`
+	FileSize    *int64  `json:"file_size,omitempty"` // bytes
 	Downloading bool    `json:"downloading"`
 }
 
 func episodeFromRow(e db.Episode, downloading bool) Episode {
 	return Episode{
 		ID: e.ID, SeriesID: e.SeriesID, Season: int(e.Season), Episode: int(e.Episode), Title: e.Title,
-		AirDate: e.AirDate, Monitored: e.Monitored, FilePath: e.FilePath, FileQuality: e.FileQuality,
+		AirDate: e.AirDate, Monitored: e.Monitored, FilePath: e.FilePath, FileQuality: e.FileQuality, FileSize: e.FileSize,
 		Downloading: downloading,
 	}
 }
@@ -71,7 +76,7 @@ func (s *Service) seriesFromRow(r db.Series, eps []db.Episode) Series {
 		ID: r.ID, TMDBID: r.TMDBID, TVDBID: r.TVDBID, IMDBID: r.IMDBID, Title: r.Title,
 		OriginalTitle: r.OriginalTitle, Year: int(r.Year), Overview: r.Overview, Status: r.Status, PosterPath: r.PosterPath, BackdropPath: OptString(r.BackdropPath),
 		RootFolderID: r.RootFolderID, Monitored: r.Monitored, AddedAt: r.AddedAt,
-		LastRefreshedAt: r.LastRefreshedAt, Seasons: []SeasonStatus{},
+		LastRefreshedAt: r.LastRefreshedAt, Rating: optRating(r.Rating), SizeOnDisk: sizeOnDisk(eps), Seasons: []SeasonStatus{},
 	}
 	today := s.Today()
 	idx := map[int]int{}
@@ -90,8 +95,14 @@ func (s *Service) seriesFromRow(r db.Series, eps []db.Episode) Series {
 		if e.Monitored {
 			st.Monitored++
 		}
-		if Aired(e, today) {
+		switch {
+		case Aired(e, today):
 			st.Aired++
+			if e.Monitored && e.FilePath == nil {
+				st.Missing++
+			}
+		case e.AirDate != nil && *e.AirDate != "":
+			st.Upcoming++
 		}
 	}
 	for i := range out.Seasons {
@@ -99,6 +110,21 @@ func (s *Service) seriesFromRow(r db.Series, eps []db.Episode) Series {
 		st.Complete = st.Aired > 0 && st.Downloaded >= st.Aired
 	}
 	return out
+}
+
+// sizeOnDisk adds up the files of eps, counting a file that holds several
+// episodes once.
+func sizeOnDisk(eps []db.Episode) int64 {
+	var total int64
+	seen := map[string]bool{}
+	for _, e := range eps {
+		if e.FilePath == nil || e.FileSize == nil || seen[*e.FilePath] {
+			continue
+		}
+		seen[*e.FilePath] = true
+		total += *e.FileSize
+	}
+	return total
 }
 
 // Aired reports whether e has aired by today (YYYY-MM-DD).
@@ -239,6 +265,7 @@ func seriesParams(m *metadata.Series, rootID int64, monitored bool) db.CreateSer
 	p := db.CreateSeriesParams{
 		TMDBID: m.TMDBID, Title: m.Title, OriginalTitle: m.OriginalTitle, Year: int64(m.Year),
 		Overview: m.Overview, Status: m.Status, PosterPath: OptString(m.PosterPath), BackdropPath: m.BackdropPath, RootFolderID: rootID, Monitored: monitored,
+		Rating: &m.VoteAverage,
 	}
 	if m.TVDBID > 0 {
 		p.TVDBID = &m.TVDBID
@@ -287,6 +314,7 @@ func (s *Service) RefreshSeries(ctx context.Context, id int64) (Series, error) {
 		if err := q.UpdateSeriesMetadata(ctx, db.UpdateSeriesMetadataParams{
 			ID: id, TVDBID: p.TVDBID, IMDBID: p.IMDBID, Title: p.Title, OriginalTitle: p.OriginalTitle,
 			Year: p.Year, Overview: p.Overview, Status: p.Status, PosterPath: p.PosterPath, BackdropPath: p.BackdropPath,
+			Rating: p.Rating,
 		}); err != nil {
 			return err
 		}
@@ -300,9 +328,10 @@ func (s *Service) RefreshSeries(ctx context.Context, id int64) (Series, error) {
 	return s.SeriesDetail(ctx, id)
 }
 
-// RefreshAllSeries refreshes every monitored series, logging failures.
+// RefreshAllSeries refreshes every monitored series, and any whose rating
+// was never read, logging failures.
 func (s *Service) RefreshAllSeries(ctx context.Context) error {
-	rows, err := s.store.ListMonitoredSeries(ctx)
+	rows, err := s.store.ListSeriesToRefresh(ctx)
 	if err != nil {
 		return fmt.Errorf("list series: %w", err)
 	}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { MovieActions, QueueTable, ReleaseTable, TitleHero } from '#lib/components/organisms/index.js';
-	import { DetailLayout, Section, SourcesDialog } from '#lib/components/templates/index.js';
+	import { DownloadList, MovieActions, MovieFile, ReleaseTable, TitleCast, TitleHero } from '#lib/components/organisms/index.js';
+	import { DetailLayout, SourcesDialog } from '#lib/components/templates/index.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 
 	const id = $derived(Number(page.params.id));
@@ -15,9 +15,9 @@
 				{#snippet actions()}<MovieActions {id} ondownload={(r) => (sources = r)} />{/snippet}
 			</TitleHero>
 		{/snippet}
-		<Section title="Downloads">
-			<QueueTable filter={{ movieId: id }} compact />
-		</Section>
+		<DownloadList filter={{ movieId: id }} ondownload={(r) => (sources = r)} />
+		<MovieFile {id} />
+		<TitleCast kind="movies" libraryId={id} />
 	</DetailLayout>
 {/key}
 

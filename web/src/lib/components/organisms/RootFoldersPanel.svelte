@@ -4,6 +4,7 @@
 	import { DirInput, ErrorMessage } from '#lib/components/molecules/index.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import type { MediaType } from '#lib/api/types.js';
+	import { importHref } from '#lib/nav/links.js';
 
 	const qc = useQueryClient();
 	const movieRoots = createQuery(() => queries.rootFolders('movie'));
@@ -35,6 +36,7 @@
 						{#if r.is_default}<Badge tone="success">Default</Badge>{:else}
 							<Button size="sm" variant="ghost" onclick={() => setDefault.mutate(r.id)}>Make default</Button>
 						{/if}
+						<Button size="sm" variant="ghost" href={importHref(r.id)} aria-label="Import files from {r.path}">Import files…</Button>
 						<IconButton icon="trash" tone="danger" label="Remove {r.path}" onclick={() => remove.mutate(r.id)} />
 					</li>
 				{:else}
@@ -71,6 +73,7 @@
 	}
 	.list li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-3);
 	}

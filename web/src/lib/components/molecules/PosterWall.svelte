@@ -10,7 +10,12 @@
 <style>
 	.wall {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(var(--poster-min), 1fr));
 		gap: var(--space-5) var(--space-4);
+	}
+	@media (max-width: 48rem) {
+		.wall {
+			gap: var(--space-4) var(--space-3);
+		}
 	}
 </style>

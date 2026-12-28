@@ -26,9 +26,10 @@ describe('posterCardProps', () => {
 			title: 'The Glass Orchard',
 			year: 1999,
 			posterSrc: '/api/v1/posters/w342/abc.jpg',
-			subtitle: undefined
+			subtitle: undefined,
+			inLibrary: false
 		});
-		expect(posterCardProps('series', { ...item, library_id: 4 })).toMatchObject({ href: '/shows/900001', subtitle: 'In library' });
+		expect(posterCardProps('series', { ...item, library_id: 4 })).toMatchObject({ href: '/shows/900001', subtitle: 'In library', inLibrary: true });
 	});
 });
 

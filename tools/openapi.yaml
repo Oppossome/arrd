@@ -30,6 +30,8 @@ tags:
   - name: rootfolders
   - name: indexers
   - name: mediaservers
+  - name: diskimport
+    description: Adding movies and shows that are already on disk. Files are recorded where they are, never moved or renamed.
   - name: movies
   - name: discover
   - name: series
@@ -515,6 +517,50 @@ paths:
         default: { $ref: "#/components/responses/Error" }
 
   # ------------------------------------------------------------ indexers
+  /api/v1/disk-import:
+    get:
+      operationId: getDiskImport
+      tags: [diskimport]
+      responses:
+        "200":
+          description: The current or last scan and import. Poll it while state is scanning or importing.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiskImport" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: importFromDisk
+      tags: [diskimport]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiskImportRequest" }
+      responses:
+        "202":
+          description: Started importing in the background.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiskImport" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/disk-import/scan:
+    post:
+      operationId: scanDisk
+      tags: [diskimport]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiskScanRequest" }
+      responses:
+        "202":
+          description: Started scanning in the background.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiskImport" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/indexers:
     get:
       operationId: listIndexers
@@ -1505,7 +1551,8 @@ components:
       enum: [movie, tv]
     MovieStatus:
       type: string
-      enum: [missing, downloading, downloaded, unmonitored]
+      description: upcoming is monitored but not out yet; arrd starts looking on available_from.
+      enum: [missing, downloading, downloaded, unmonitored, upcoming]
     DownloadStatus:
       type: string
       enum: [downloading, completed, imported, failed]
@@ -1571,6 +1618,9 @@ components:
         monitored: { type: boolean }
         file_path: { type: string }
         file_quality: { type: string }
+        file_size: { type: integer, format: int64, description: Bytes. Absent until known. }
+        rating: { type: number, format: double, description: "TMDB's average score, 0-10. Absent if unknown." }
+        available_from: { type: string, description: The day (YYYY-MM-DD) it can be watched at home, known or estimated. }
         added_at: { type: string }
         status: { $ref: "#/components/schemas/MovieStatus" }
     AddMovieRequest:
@@ -1581,7 +1631,7 @@ components:
         tmdb_id: { type: integer, format: int64 }
         root_folder_id: { type: integer, format: int64, description: Defaults to the default movie root folder. }
         monitored: { type: boolean, description: Defaults to true. }
-        search: { type: boolean, description: Search for it right away. }
+        search: { type: boolean, description: "Search for it right away, if it is out." }
     UpdateMovieRequest:
       type: object
       additionalProperties: false
@@ -1592,18 +1642,20 @@ components:
     SeasonStatus:
       type: object
       additionalProperties: false
-      required: [season, episodes, downloaded, monitored, aired, complete]
+      required: [season, episodes, downloaded, monitored, aired, missing, upcoming, complete]
       properties:
         season: { type: integer }
         episodes: { type: integer }
         downloaded: { type: integer }
         monitored: { type: integer, description: Monitored episodes. }
         aired: { type: integer }
+        missing: { type: integer, description: Monitored episodes that have aired and have no file. }
+        upcoming: { type: integer, description: Episodes with an air date still to come. }
         complete: { type: boolean, description: Every aired episode has a file. }
     Series:
       type: object
       additionalProperties: false
-      required: [id, tmdb_id, title, original_title, year, overview, status, root_folder_id, monitored, added_at, seasons]
+      required: [id, tmdb_id, title, original_title, year, overview, status, root_folder_id, monitored, added_at, size_on_disk, seasons]
       properties:
         id: { type: integer, format: int64 }
         tmdb_id: { type: integer, format: int64 }
@@ -1620,6 +1672,8 @@ components:
         monitored: { type: boolean }
         added_at: { type: string }
         last_refreshed_at: { type: string }
+        rating: { type: number, format: double, description: "TMDB's average score, 0-10. Absent if unknown." }
+        size_on_disk: { type: integer, format: int64, description: Bytes in all its files. }
         seasons:
           type: array
           items: { $ref: "#/components/schemas/SeasonStatus" }
@@ -1637,6 +1691,7 @@ components:
         monitored: { type: boolean }
         file_path: { type: string }
         file_quality: { type: string }
+        file_size: { type: integer, format: int64, description: Bytes. Absent until known. }
         downloading: { type: boolean }
     AddSeriesRequest:
       type: object
@@ -1676,6 +1731,7 @@ components:
         backdrop_path: { type: string }
         library_id: { type: integer, format: int64, description: "The movie's id in the library, when it is there." }
         collection: { $ref: "#/components/schemas/MovieCollection" }
+        available_from: { type: string, description: "The day (YYYY-MM-DD) it can be watched at home, known or estimated. Only the single-movie lookup fills it." }
         extras: { $ref: "#/components/schemas/MediaExtras" }
     MovieCollection:
       type: object
@@ -2141,6 +2197,81 @@ components:
         media_type: { $ref: "#/components/schemas/MediaType" }
         path: { type: string }
         is_default: { type: boolean }
+    DiskImportState:
+      type: string
+      enum: [idle, scanning, ready, importing, done]
+    DiskImport:
+      type: object
+      additionalProperties: false
+      required: [state, done, total, items, already_in_library, imported, problems]
+      properties:
+        state: { $ref: "#/components/schemas/DiskImportState" }
+        root_folder_id: { type: integer, format: int64, description: The one folder scanned. Absent for all of them. }
+        done: { type: integer, description: Titles handled so far in this scan or import. }
+        total: { type: integer }
+        items:
+          type: array
+          description: Titles found that the library does not have.
+          items: { $ref: "#/components/schemas/DiskImportItem" }
+        already_in_library: { type: integer, description: Titles found that it does have. }
+        imported: { type: integer }
+        problems:
+          type: array
+          description: Folders that could not be read, and files that were left out.
+          items: { $ref: "#/components/schemas/DiskImportProblem" }
+        error: { type: string, description: Why the last scan stopped early. }
+    DiskImportItem:
+      type: object
+      additionalProperties: false
+      required: [id, media_type, path, size]
+      properties:
+        id: { type: integer, description: Valid until the next scan. }
+        media_type: { $ref: "#/components/schemas/MediaType" }
+        path: { type: string, description: "The title's folder, or its file when it has none." }
+        size: { type: integer, format: int64, description: Bytes. }
+        quality: { type: string, description: "A movie file's quality." }
+        episodes: { type: integer, description: How many episodes of a show there are. }
+        match: { $ref: "#/components/schemas/DiskImportMatch" }
+        doubt: { type: string, description: "Why match should be checked, or why there is none. Absent when it is certain." }
+    DiskImportMatch:
+      type: object
+      additionalProperties: false
+      required: [tmdb_id, title, year]
+      properties:
+        tmdb_id: { type: integer, format: int64 }
+        title: { type: string }
+        year: { type: integer }
+        poster_path: { type: string }
+        backdrop_path: { type: string }
+        library_id: { type: integer, format: int64, description: Set if the library lists the title. }
+    DiskImportProblem:
+      type: object
+      additionalProperties: false
+      required: [path, message]
+      properties:
+        path: { type: string }
+        message: { type: string }
+    DiskScanRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        root_folder_id: { type: integer, format: int64, description: Scan only this folder. Defaults to all of them. }
+    DiskImportRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DiskImportPick" }
+        get_missing: { type: boolean, description: Also download the missing episodes of shows new to the library. }
+    DiskImportPick:
+      type: object
+      additionalProperties: false
+      required: [id, tmdb_id]
+      properties:
+        id: { type: integer, description: "A found item's id." }
+        tmdb_id: { type: integer, format: int64, description: The title it is. }
     CreateRootFolderRequest:
       type: object
       additionalProperties: false

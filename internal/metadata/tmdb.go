@@ -46,6 +46,10 @@ type Movie struct {
 	// Collection is the franchise the movie belongs to; nil if none. Only
 	// GetMovie fills it.
 	Collection *CollectionRef `json:"collection,omitempty"`
+	// AvailableFrom is the day (YYYY-MM-DD) the movie can be watched at
+	// home, known or estimated; empty if TMDB has no dates. Only GetMovie
+	// fills it.
+	AvailableFrom string `json:"available_from,omitempty"`
 	Extras
 }
 
@@ -82,6 +86,7 @@ func (c *TMDB) GetMovie(ctx context.Context, tmdbID int64) (*Movie, error) {
 		return nil, err
 	}
 	movie := m.toMovie()
+	movie.AvailableFrom = availableFrom(m.ReleaseDate, m.ReleaseDates.firstHomeRelease())
 	return &movie, nil
 }
 

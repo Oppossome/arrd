@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		DownloadSettingsForm,
@@ -15,24 +14,27 @@
 	import { SettingsLayout } from '#lib/components/templates/index.js';
 
 	const tabs = [
-		{ key: 'general', label: 'General' },
-		{ key: 'network', label: 'Network' },
-		{ key: 'downloads', label: 'Downloads' },
-		{ key: 'quality', label: 'Quality' },
-		{ key: 'folders', label: 'Folders' },
-		{ key: 'indexers', label: 'Indexers' },
-		{ key: 'mediaservers', label: 'Media Servers' },
-		{ key: 'vpn', label: 'VPN' }
+		{ key: 'general', label: 'General', description: 'Keys, password, log out' },
+		{ key: 'network', label: 'Network', description: 'Access from other devices' },
+		{ key: 'downloads', label: 'Downloads', description: 'Folders and import mode' },
+		{ key: 'quality', label: 'Quality', description: 'Resolution and size limits' },
+		{ key: 'folders', label: 'Folders', description: 'Where movies and shows live' },
+		{ key: 'indexers', label: 'Indexers', description: 'Sites to search' },
+		{ key: 'mediaservers', label: 'Media servers', description: 'Rescan after imports' },
+		{ key: 'vpn', label: 'VPN', description: 'Tunnel status and provider' }
 	] as const;
 	type Tab = (typeof tabs)[number]['key'];
 
-	const active = $derived.by((): Tab => {
-		const t = page.url.searchParams.get('tab');
-		return tabs.some((x) => x.key === t) ? (t as Tab) : 'general';
-	});
+	const picked = $derived(tabs.find((t) => t.key === page.url.searchParams.get('tab'))?.key);
+	const active = $derived<Tab>(picked ?? 'general');
 </script>
 
-<SettingsLayout tabs={[...tabs]} {active} onselect={(k) => goto(`?tab=${k}`, { replace: true })}>
+<SettingsLayout
+	sections={[...tabs]}
+	{active}
+	picked={picked !== undefined}
+	href={(k) => (k ? `/settings?tab=${k}` : '/settings')}
+>
 	{#if active === 'general'}<GeneralSettingsForm />
 	{:else if active === 'network'}<NetworkSettingsForm />
 	{:else if active === 'downloads'}<DownloadSettingsForm />

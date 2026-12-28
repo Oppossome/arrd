@@ -1,25 +1,39 @@
 /* Design tokens. Atoms style themselves only with these; higher levels add
-   layout (grid/flex/gap) but never new colours or type sizes. */
+   layout (grid/flex/gap) but never new colours or type sizes.
+
+   The theme is a near-black, faintly warm room. Ivory marks the one thing to
+   press; colour comes only from artwork and status. Buttons differ by fill,
+   and only fields have an outline. */
 :root {
 	color-scheme: dark;
 
 	/* colour */
-	--color-bg: #0f1216;
-	--color-surface: #171b21;
-	--color-surface-raised: #1f242c;
-	--color-border: #2c333d;
-	--color-text: #e6e9ee;
-	--color-text-muted: #9aa3b0;
-	--color-accent: #5b9cf5;
-	--color-accent-strong: #3b82f6;
-	--color-on-accent: #ffffff;
-	--color-info: #5b9cf5;
-	--color-success: #3fb97f;
-	--color-warning: #e3a43a;
-	--color-danger: #e5534b;
-	--color-neutral: #6b7380;
-	--color-focus: #8ab8ff;
-	--color-overlay: rgb(0 0 0 / 60%);
+	--color-bg: #0e0d0c;
+	--color-surface: #191715;
+	--color-surface-raised: #282521;
+	--color-surface-hover: #3a3631; /* raised controls, hovered */
+	--color-border: #2a2723; /* dividers only */
+	--color-control-border: #878177; /* fields and the selected ring: 3:1 or more */
+	--color-hairline: rgb(255 250 240 / 9%); /* edge of artwork and floating layers */
+	--color-track: rgb(255 250 240 / 16%); /* unfilled part of a progress bar */
+	--color-scrim: rgb(14 13 12 / 88%); /* plates over artwork */
+	--color-overlay: rgb(5 4 4 / 72%);
+	--color-text: #f3f0eb;
+	--color-text-muted: #a5a099;
+	--color-accent: #84b4f7; /* links and progress */
+	--color-accent-strong: #f0ece4; /* primary button; a light colour, so its text is dark */
+	--color-accent-hover: #ffffff;
+	--color-accent-tint: #36322d; /* selected items */
+	--color-on-accent: #161412;
+	--color-info: #84b4f7;
+	--color-success: #6cc495;
+	--color-warning: #e8b04f;
+	--color-danger: #f3685c;
+	--color-danger-tint: color-mix(in srgb, var(--color-danger) 14%, var(--color-bg));
+	--color-danger-tint-hover: color-mix(in srgb, var(--color-danger) 22%, var(--color-bg));
+	--color-danger-surface: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+	--color-neutral: #a5a099;
+	--color-focus: #9cc4ff; /* stays blue, so it never looks like "selected" */
 
 	/* space */
 	--space-1: 0.25rem;
@@ -32,29 +46,55 @@
 
 	/* shape */
 	--radius-sm: 4px;
-	--radius-md: 8px;
-	--radius-lg: 12px;
+	--radius-md: 7px;
+	--radius-lg: 14px;
 	--radius-pill: 999px;
-	--shadow-raised: 0 8px 24px rgb(0 0 0 / 35%);
+	--shadow-raised: 0 1px 2px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 50%);
 
 	/* type */
 	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+	--text-2xs: 0.6875rem;
 	--text-xs: 0.75rem;
 	--text-sm: 0.875rem;
 	--text-md: 1rem;
-	--text-lg: 1.25rem;
+	--text-lg: 1.125rem;
 	--text-xl: 1.5rem;
-	--text-2xl: 2rem;
+	--text-2xl: 1.875rem;
+	--text-3xl: clamp(2rem, 1.4rem + 1.8vw, 3rem); /* title pages */
 	--weight-normal: 400;
 	--weight-medium: 500;
-	--weight-bold: 650;
+	--weight-bold: 600;
 	--line-tight: 1.2;
 	--line-normal: 1.5;
+	--track-tight: -0.022em;
 
 	/* layout */
 	--sidebar-width: 14rem;
 	--content-max: 80rem;
 	--poster-ratio: 2 / 3;
-	--transition-fast: 120ms ease;
+	--poster-min: 9.5rem;
+	--control-height: 2.25rem;
+	--control-height-sm: 1.875rem;
+	/* Space beside the page's content; full-width artwork reaches into it. */
+	--gutter: max(var(--space-5), calc((100vw - var(--sidebar-width) - var(--content-max)) / 2));
+	/* Height of the phone tab bar that floating things must clear. */
+	--tab-bar: 0rem;
+	--transition-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Touch: everything you tap is at least 44px. */
+@media (max-width: 48rem), (pointer: coarse) {
+	:root {
+		--control-height: 2.75rem;
+		--control-height-sm: 2.75rem;
+	}
+}
+@media (max-width: 48rem) {
+	:root {
+		--gutter: var(--space-4);
+		--poster-min: 6.5rem;
+		--tab-bar: 4rem;
+		--text-2xl: 1.5rem;
+	}
 }

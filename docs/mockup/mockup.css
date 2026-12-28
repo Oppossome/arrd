@@ -4,7 +4,7 @@
 /*
  * Proposed theme, "house lights down": a near-black, faintly warm room. Ivory
  * marks the one thing to press; colour comes only from artwork and status.
- * Buttons differ by fill, and only fields have an outline. Not in the app yet.
+ * Buttons differ by fill, and only fields have an outline.
  */
 :root {
 	--color-bg: #0e0d0c;

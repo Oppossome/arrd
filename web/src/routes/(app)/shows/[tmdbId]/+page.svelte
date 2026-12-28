@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { DiscoverActions, MoreLikeThis, ReleaseTable, SeasonBrowser, TitleHero } from '#lib/components/organisms/index.js';
+	import { DiscoverActions, MoreLikeThis, ReleaseTable, SeasonBrowser, TitleCast, TitleHero } from '#lib/components/organisms/index.js';
 	import { DetailLayout, SourcesDialog } from '#lib/components/templates/index.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 
@@ -16,6 +16,7 @@
 			</TitleHero>
 		{/snippet}
 		<SeasonBrowser {tmdbId} ondownload={(r) => (sources = r)} />
+		<TitleCast kind="series" {tmdbId} />
 		<MoreLikeThis kind="series" {tmdbId} />
 	</DetailLayout>
 {/key}

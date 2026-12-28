@@ -105,8 +105,8 @@ describe('toggleValue', () => {
 
 describe('rejectionSummary', () => {
 	it('puts every reason on one line', () => {
-		expect(rejectionSummary(rel('a', { rejections: ['not a TV release', 'unknown resolution'] }))).toBe(
-			'not a TV release · unknown resolution'
+		expect(rejectionSummary(rel('a', { rejections: ['no season or episode in the name', 'unknown resolution'] }))).toBe(
+			'no season or episode in the name · unknown resolution'
 		);
 		expect(rejectionSummary(rel('a', {}))).toBe('');
 	});

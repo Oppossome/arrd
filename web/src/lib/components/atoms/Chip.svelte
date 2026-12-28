@@ -16,24 +16,30 @@
 	.chip {
 		display: inline-flex;
 		align-items: center;
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-pill);
+		gap: var(--space-2);
+		min-height: var(--control-height);
+		padding: 0 var(--space-3);
+		border: 1px solid transparent;
+		border-radius: var(--radius-md);
 		background: var(--color-surface);
 		color: var(--color-text-muted);
+		font: inherit;
 		font-size: var(--text-sm);
 		text-decoration: none;
 		white-space: nowrap;
+		cursor: pointer;
 		transition:
 			background var(--transition-fast),
-			color var(--transition-fast);
+			color var(--transition-fast),
+			border-color var(--transition-fast);
 	}
 	.chip:hover {
 		background: var(--color-surface-raised);
 		color: var(--color-text);
 	}
 	.active {
-		border-color: var(--color-accent);
+		border-color: var(--color-control-border);
+		background: var(--color-accent-tint);
 		color: var(--color-text);
 	}
 </style>

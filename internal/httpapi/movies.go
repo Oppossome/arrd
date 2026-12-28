@@ -70,6 +70,9 @@ func toAPIMovie(m media.Movie) apigen.Movie {
 		Monitored:     m.Monitored,
 		FilePath:      m.FilePath,
 		FileQuality:   m.FileQuality,
+		FileSize:      m.FileSize,
+		Rating:        m.Rating,
+		AvailableFrom: m.AvailableFrom,
 		AddedAt:       m.AddedAt,
 		Status:        apigen.MovieStatus(m.Status),
 	}
@@ -86,6 +89,7 @@ func toAPILookupMovie(m metadata.Movie) apigen.LookupMovie {
 		PosterPath:    optional(m.PosterPath),
 		BackdropPath:  optional(m.BackdropPath),
 		Collection:    toAPIMovieCollection(m.Collection),
+		AvailableFrom: optional(m.AvailableFrom),
 	}
 }
 

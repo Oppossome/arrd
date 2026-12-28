@@ -14,18 +14,19 @@
 <style>
 	input {
 		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--color-border);
+		min-height: var(--control-height);
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-control-border);
 		border-radius: var(--radius-md);
 		background: var(--color-bg);
 		color: var(--color-text);
 		font: inherit;
 		font-size: var(--text-sm);
 	}
-	input:focus {
-		border-color: var(--color-accent);
+	input:hover {
+		border-color: var(--color-text-muted);
 	}
-	.invalid {
+	input.invalid {
 		border-color: var(--color-danger);
 	}
 	.monospace {

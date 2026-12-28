@@ -20,8 +20,6 @@
 		justify-items: center;
 		gap: var(--space-3);
 		padding: var(--space-7) var(--space-4);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-lg);
 		text-align: center;
 	}
 </style>

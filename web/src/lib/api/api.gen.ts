@@ -411,6 +411,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/disk-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDiskImport"];
+        put?: never;
+        post: operations["importFromDisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/disk-import/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scanDisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers": {
         parameters: {
             query?: never;
@@ -1171,8 +1203,11 @@ export interface components {
         ImportMode: "hardlink" | "copy" | "move";
         /** @enum {string} */
         MediaType: "movie" | "tv";
-        /** @enum {string} */
-        MovieStatus: "missing" | "downloading" | "downloaded" | "unmonitored";
+        /**
+         * @description upcoming is monitored but not out yet; arrd starts looking on available_from.
+         * @enum {string}
+         */
+        MovieStatus: "missing" | "downloading" | "downloaded" | "unmonitored" | "upcoming";
         /** @enum {string} */
         DownloadStatus: "downloading" | "completed" | "imported" | "failed";
         /** @enum {string} */
@@ -1217,6 +1252,18 @@ export interface components {
             monitored: boolean;
             file_path?: string;
             file_quality?: string;
+            /**
+             * Format: int64
+             * @description Bytes. Absent until known.
+             */
+            file_size?: number;
+            /**
+             * Format: double
+             * @description TMDB's average score, 0-10. Absent if unknown.
+             */
+            rating?: number;
+            /** @description The day (YYYY-MM-DD) it can be watched at home */
+            available_from?: string;
             added_at: string;
             status: components["schemas"]["MovieStatus"];
         };
@@ -1230,7 +1277,7 @@ export interface components {
             root_folder_id?: number;
             /** @description Defaults to true. */
             monitored?: boolean;
-            /** @description Search for it right away. */
+            /** @description Search for it right away, if it is out. */
             search?: boolean;
         };
         UpdateMovieRequest: {
@@ -1245,6 +1292,10 @@ export interface components {
             /** @description Monitored episodes. */
             monitored: number;
             aired: number;
+            /** @description Monitored episodes that have aired and have no file. */
+            missing: number;
+            /** @description Episodes with an air date still to come. */
+            upcoming: number;
             /** @description Every aired episode has a file. */
             complete: boolean;
         };
@@ -1268,6 +1319,16 @@ export interface components {
             monitored: boolean;
             added_at: string;
             last_refreshed_at?: string;
+            /**
+             * Format: double
+             * @description TMDB's average score, 0-10. Absent if unknown.
+             */
+            rating?: number;
+            /**
+             * Format: int64
+             * @description Bytes in all its files.
+             */
+            size_on_disk: number;
             seasons: components["schemas"]["SeasonStatus"][];
         };
         Episode: {
@@ -1282,6 +1343,11 @@ export interface components {
             monitored: boolean;
             file_path?: string;
             file_quality?: string;
+            /**
+             * Format: int64
+             * @description Bytes. Absent until known.
+             */
+            file_size?: number;
             downloading: boolean;
         };
         AddSeriesRequest: {
@@ -1322,6 +1388,8 @@ export interface components {
              */
             library_id?: number;
             collection?: components["schemas"]["MovieCollection"];
+            /** @description The day (YYYY-MM-DD) it can be watched at home, known or estimated. Only the single-movie lookup fills it. */
+            available_from?: string;
             extras?: components["schemas"]["MediaExtras"];
         };
         /** @description The TMDB collection (franchise) a movie belongs to. Only the single-movie lookup fills it. */
@@ -1764,6 +1832,85 @@ export interface components {
             media_type: components["schemas"]["MediaType"];
             path: string;
             is_default: boolean;
+        };
+        /** @enum {string} */
+        DiskImportState: "idle" | "scanning" | "ready" | "importing" | "done";
+        DiskImport: {
+            state: components["schemas"]["DiskImportState"];
+            /**
+             * Format: int64
+             * @description The one folder scanned. Absent for all of them.
+             */
+            root_folder_id?: number;
+            /** @description Titles handled so far in this scan or import. */
+            done: number;
+            total: number;
+            /** @description Titles found that the library does not have. */
+            items: components["schemas"]["DiskImportItem"][];
+            /** @description Titles found that it does have. */
+            already_in_library: number;
+            imported: number;
+            /** @description Folders that could not be read, and files that were left out. */
+            problems: components["schemas"]["DiskImportProblem"][];
+            /** @description Why the last scan stopped early. */
+            error?: string;
+        };
+        DiskImportItem: {
+            /** @description Valid until the next scan. */
+            id: number;
+            media_type: components["schemas"]["MediaType"];
+            /** @description The title's folder, or its file when it has none. */
+            path: string;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+            /** @description A movie file's quality. */
+            quality?: string;
+            /** @description How many episodes of a show there are. */
+            episodes?: number;
+            match?: components["schemas"]["DiskImportMatch"];
+            /** @description Why match should be checked, or why there is none. Absent when it is certain. */
+            doubt?: string;
+        };
+        DiskImportMatch: {
+            /** Format: int64 */
+            tmdb_id: number;
+            title: string;
+            year: number;
+            poster_path?: string;
+            backdrop_path?: string;
+            /**
+             * Format: int64
+             * @description Set if the library lists the title.
+             */
+            library_id?: number;
+        };
+        DiskImportProblem: {
+            path: string;
+            message: string;
+        };
+        DiskScanRequest: {
+            /**
+             * Format: int64
+             * @description Scan only this folder. Defaults to all of them.
+             */
+            root_folder_id?: number;
+        };
+        DiskImportRequest: {
+            items: components["schemas"]["DiskImportPick"][];
+            /** @description Also download the missing episodes of shows new to the library. */
+            get_missing?: boolean;
+        };
+        DiskImportPick: {
+            /** @description A found item's id. */
+            id: number;
+            /**
+             * Format: int64
+             * @description The title it is.
+             */
+            tmdb_id: number;
         };
         CreateRootFolderRequest: {
             media_type: components["schemas"]["MediaType"];
@@ -2757,6 +2904,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDiskImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current or last scan and import. Poll it while state is scanning or importing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskImport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    importFromDisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiskImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Started importing in the background. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskImport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    scanDisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiskScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Started scanning in the background. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskImport"];
+                };
             };
             default: components["responses"]["Error"];
         };

@@ -129,7 +129,7 @@ func (s *Service) newWantedMatcher(ctx context.Context) (*wantedMatcher, error) 
 		return nil, err
 	}
 	m := &wantedMatcher{limits: q.Limits(), history: history}
-	movies, err := s.store.ListWantedMovies(ctx)
+	movies, err := s.store.ListWantedMovies(ctx, s.media.Today())
 	if err != nil {
 		return nil, fmt.Errorf("list wanted movies: %w", err)
 	}

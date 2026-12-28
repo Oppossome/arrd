@@ -92,7 +92,7 @@ func TestMoviePackEndToEnd(t *testing.T) {
 		}
 	}
 	// A monitored movie in the pack is not searched for on its own.
-	if wanted, _ := env.Store.ListWantedMovies(ctx); len(wanted) != 0 {
+	if wanted, _ := env.Store.ListWantedMovies(ctx, env.Svc.Media.Today()); len(wanted) != 0 {
 		t.Errorf("wanted while the pack downloads = %+v", wanted)
 	}
 

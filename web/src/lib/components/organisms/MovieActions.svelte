@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
-	import { Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
-	import { ConfirmDialog, ErrorMessage, MonitorToggle, StatusBadge } from '#lib/components/molecules/index.js';
-	import { LIBRARY } from '#lib/nav/links.js';
+	import { Badge, Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
+	import { ConfirmDialog, ErrorMessage, MonitorToggle } from '#lib/components/molecules/index.js';
+	import { DOWNLOADS, LIBRARY } from '#lib/nav/links.js';
 	import { queries, useMutation } from '#lib/api/query.js';
+	import { activeDownloads, activity, downloadPercent, needsAttention } from '#lib/domain/downloads.js';
+	import { notOutYet } from '#lib/domain/library.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 
@@ -16,6 +18,9 @@
 	let { id, ondownload }: Props = $props();
 
 	const movie = createQuery(() => queries.movie(id));
+	const queue = createQuery(() => queries.queue({ movieId: id }));
+	const active = $derived(activeDownloads(queue.data ?? [])[0]);
+	const failed = $derived(needsAttention(queue.data ?? []).length > 0);
 	// TMDB's view of the movie says which collection, if any, it belongs to.
 	const tmdbMovie = createQuery(() => ({ ...queries.discoverMovie(movie.data?.tmdb_id ?? 0), enabled: !!movie.data }));
 	const collection = $derived(tmdbMovie.data?.collection);
@@ -28,7 +33,7 @@
 		search.mutate({ kind: 'movie', tmdb_id: tmdbId }, {
 			onSuccess: (r) =>
 				r.grabbed.length > 0
-					? toasts.push('success', `Grabbed ${r.grabbed[0].release_title}`)
+					? toasts.push('success', `Downloading ${r.grabbed[0].release_title}`)
 					: toasts.push('info', `No acceptable release among ${r.releases_considered} results`)
 		});
 	}
@@ -38,21 +43,40 @@
 	<ErrorMessage error={movie.error} />
 {:else if movie.data}
 	{@const m = movie.data}
-	{@const showStatus = m.status !== 'unmonitored'}
 	<div class="stack">
+		<div class="status">
+			{#if m.file_path}<Badge tone="success">In library</Badge>{/if}
+			{#if active}
+				<Badge tone="info">{m.file_path ? 'Replacing' : 'Downloading'}, {Math.floor(downloadPercent(active))}%</Badge>
+				<Text size="sm" tone="muted" as="span">{activity(active)}</Text>
+			{:else if failed}
+				<Badge tone="danger">Failed</Badge>
+			{:else if m.status === 'missing'}
+				<Badge tone="warning">Missing</Badge>
+			{:else if m.status === 'unmonitored'}
+				<Badge>Not monitored</Badge>
+			{/if}
+			{#if notOutYet(m)}<Badge>Not out yet</Badge>{/if}
+		</div>
 		<div class="actions">
-			<Button variant="primary" onclick={() => ondownload({ title: m.title, target: { kind: 'movie', tmdb_id: m.tmdb_id } })}>
-				<Icon name="download" />Download
+			{#if active}
+				<Button variant="primary" href={DOWNLOADS}>View download</Button>
+			{:else if !m.file_path && !failed && !notOutYet(m)}
+				<Button variant="primary" loading={search.isPending} onclick={() => autoSearch(m.tmdb_id)}>
+					<Icon name="download" />Get best release
+				</Button>
+			{/if}
+			<Button onclick={() => ondownload({ title: m.title, target: { kind: 'movie', tmdb_id: m.tmdb_id } })}>
+				{m.file_path ? 'Replace file…' : notOutYet(m) ? 'Search anyway…' : 'Choose release…'}
 			</Button>
 			{#if collection}
 				<Button
 					onclick={() =>
 						ondownload({ title: `${collection.name} · Movie packs`, target: { kind: 'collection', tmdb_id: m.tmdb_id } })}
 				>
-					<Icon name="download" />Download collection
+					Get collection…
 				</Button>
 			{/if}
-			<Button loading={search.isPending} onclick={() => autoSearch(m.tmdb_id)}><Icon name="search" />Automatic search</Button>
 			<MonitorToggle
 				showLabel
 				monitored={m.monitored}
@@ -60,54 +84,35 @@
 				disabled={monitor.isPending}
 				onchange={(v) => monitor.mutate({ id, monitored: v })}
 			/>
-			<span class="end">
-				<IconButton icon="trash" tone="danger" label="Delete movie" onclick={() => (confirming = true)} />
-			</span>
+			<IconButton icon="trash" tone="danger" label="Remove from library" onclick={() => (confirming = true)} />
 		</div>
-		{#if showStatus || m.file_path}
-			<div class="meta">
-				{#if showStatus}<StatusBadge status={m.status} />{/if}
-				{#if m.file_path}
-					<Text size="sm" tone="success" as="span">{m.file_quality} · <span class="path">{m.file_path}</span></Text>
-				{/if}
-			</div>
-		{/if}
 	</div>
 	<ConfirmDialog
 		open={confirming}
-		title="Delete {m.title}?"
-		confirmLabel="Delete"
+		title="Remove {m.title}?"
+		confirmLabel="Remove from library"
 		danger
 		busy={del.isPending}
 		onconfirm={() => del.mutate(id, { onSuccess: () => void goto(LIBRARY) })}
 		oncancel={() => (confirming = false)}
 	>
-		<Text size="sm">The movie is removed from the library. Files on disk are not deleted.</Text>
+		<Text size="sm">It’s removed from your library and arrd stops looking for it. Files on disk are not deleted.</Text>
 	</ConfirmDialog>
 {/if}
 
 <style>
 	.stack {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-4);
 	}
+	.status,
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--space-2) var(--space-3);
 	}
-	.end {
-		margin-left: auto;
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-	}
-	.path {
-		font-family: var(--font-mono);
-		word-break: break-all;
+	.status:empty {
+		display: none;
 	}
 </style>

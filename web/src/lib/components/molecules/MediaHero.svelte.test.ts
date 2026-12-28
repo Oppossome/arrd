@@ -33,7 +33,7 @@ describe('MediaHero', () => {
 		expect(screen.getByRole('img', { name: 'Rated 7.4 out of 10 by 321 people' })).toBeInTheDocument();
 		expect(screen.getByText('PG-13')).toBeInTheDocument();
 		expect(screen.getByText('1h 58m')).toBeInTheDocument();
-		expect(screen.getByText('Drama · Mystery')).toBeInTheDocument();
+		expect(screen.getByText('Drama, Mystery')).toBeInTheDocument();
 		expect(screen.getByText('Nothing grows in glass.')).toBeInTheDocument();
 
 		expect(screen.queryByTitle('The Glass Orchard trailer')).not.toBeInTheDocument();

@@ -107,8 +107,9 @@ func (s *Service) planMovies(ctx context.Context, r db.Download, files []importe
 
 // planEpisodes maps each video file to episodes by its name, and places it
 // in its series' season folder. The user's own release for one episode is
-// that episode whatever its name. Episodes that have a file keep it, unless
-// r replaces files and is expected to contain them.
+// that episode whatever its name, and so is the only video of a release
+// whose name has no season or episode. Episodes that have a file keep it,
+// unless r replaces files and is expected to contain them.
 func (s *Service) planEpisodes(ctx context.Context, r db.Download, files []importer.File, expected []db.Episode) (importPlan, error) {
 	seriesID := expected[0].SeriesID
 	series, err := s.store.GetSeries(ctx, seriesID)
@@ -143,13 +144,14 @@ func (s *Service) planEpisodes(ctx context.Context, r db.Download, files []impor
 		plan.files = append(plan.files, p)
 	}
 
-	if isOwn(r) && len(expected) == 1 {
+	releaseInfo := release.Parse(r.ReleaseTitle)
+	trustChoice := isOwn(r) || !releaseInfo.IsTV && len(videos) == 1
+	if trustChoice && len(expected) == 1 {
 		if f, ok := chosenEpisodeFile(videos, expected[0]); ok {
 			add(f, expected)
 			return plan, nil
 		}
 	}
-	releaseInfo := release.Parse(r.ReleaseTitle)
 	for _, f := range videos {
 		eps, why := episodesInFile(f.Path, episodeInfoForFile(f.Path, releaseInfo, len(videos) == 1), all)
 		if why != "" {

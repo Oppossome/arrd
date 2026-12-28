@@ -22,15 +22,21 @@
 <style>
 	.detail {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-6);
 	}
 	.top {
 		display: grid;
 		gap: var(--space-4);
 	}
-	/* Cancels AppShell's content padding (space-6 / space-5). */
+	/* Cancels AppShell's content padding. */
 	.bleed {
-		margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-5)) 0;
+		margin: calc(-1 * var(--space-6)) calc(-1 * var(--gutter)) 0;
+	}
+	@media (max-width: 48rem) {
+		.bleed {
+			margin-top: calc(-1 * var(--space-4));
+		}
 	}
 	.actions {
 		display: flex;
@@ -39,6 +45,7 @@
 	}
 	.body {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-6);
 		min-width: 0;
 	}

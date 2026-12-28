@@ -65,23 +65,23 @@
 	}
 	.steps li {
 		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-pill);
+		border: 1px solid transparent;
+		border-radius: var(--radius-md);
+		background: var(--color-surface);
 		color: var(--color-text-muted);
 	}
 	.steps li.done {
 		color: var(--color-success);
-		border-color: var(--color-success);
 	}
 	.steps li.current {
 		color: var(--color-text);
-		border-color: var(--color-accent);
+		border-color: var(--color-control-border);
+		background: var(--color-accent-tint);
 	}
 	.body {
 		display: grid;
 		gap: var(--space-4);
 		padding: var(--space-5);
-		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		background: var(--color-surface);
 	}

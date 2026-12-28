@@ -32,17 +32,18 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-pill);
-		background: var(--color-overlay);
-		color: var(--color-text);
+		padding: 2px var(--space-2);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		color: inherit;
 		font: inherit;
 		font-size: var(--text-xs);
 		cursor: pointer;
 	}
 	.summary:hover {
-		border-color: var(--color-text-muted);
+		background: var(--color-surface-raised);
+		color: var(--color-text);
 	}
 	.entry {
 		display: inline-flex;

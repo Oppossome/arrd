@@ -10,6 +10,13 @@ export const HOME = '/movies';
 /** Everything in the library (downloaded or monitored). */
 export const LIBRARY = '/library';
 
+/** Adding titles that are already on disk; from one root folder, or all of them. */
+export const importHref = (rootFolderId?: number) =>
+	`${LIBRARY}/import${rootFolderId === undefined ? '' : `?folder=${rootFolderId}`}`;
+
+/** Everything being downloaded, and what became of past downloads. */
+export const DOWNLOADS = '/downloads';
+
 const segment = (kind: MediaKind) => (kind === 'movies' ? 'movies' : 'shows');
 
 /** The discover page of a TMDB title: its torrents. */

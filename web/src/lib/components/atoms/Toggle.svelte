@@ -25,12 +25,13 @@
 <style>
 	.toggle {
 		position: relative;
+		flex-shrink: 0;
 		width: 2.25rem;
 		height: 1.25rem;
 		padding: 0;
-		border: 1px solid var(--color-border);
+		border: 2px solid var(--color-control-border);
 		border-radius: var(--radius-pill);
-		background: var(--color-surface-raised);
+		background: transparent;
 		cursor: pointer;
 		transition: background var(--transition-fast);
 	}
@@ -40,15 +41,16 @@
 	}
 	.knob {
 		position: absolute;
-		top: 1px;
-		left: 1px;
-		width: 1rem;
-		height: 1rem;
+		top: 2px;
+		left: 2px;
+		width: 0.75rem;
+		height: 0.75rem;
 		border-radius: var(--radius-pill);
-		background: var(--color-text);
+		background: var(--color-text-muted);
 		transition: transform var(--transition-fast);
 	}
 	.on .knob {
+		background: var(--color-on-accent);
 		transform: translateX(1rem);
 	}
 	.toggle:disabled {

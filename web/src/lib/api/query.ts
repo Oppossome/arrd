@@ -144,6 +144,7 @@ export const keys = {
 		all: ['rootFolders'] as const,
 		list: (mt: T.MediaType) => ['rootFolders', mt] as const
 	},
+	diskImport: ['diskImport'] as const,
 	indexers: ['indexers'] as const,
 	indexerDefinitions: ['indexerDefinitions'] as const,
 	mediaServers: ['mediaServers'] as const,
@@ -161,6 +162,11 @@ export function queueRefetchInterval(rows: T.Download[] | undefined): number {
 /** Polling interval for transfer rates: every 2s while anything is active. */
 export function throughputRefetchInterval(t: T.Throughput | undefined): number {
 	return t && t.active > 0 ? 2_000 : 15_000;
+}
+
+/** Polling interval for a disk scan or import: every second while one runs. */
+export function diskImportRefetchInterval(s: T.DiskImport | undefined): number | false {
+	return s?.state === 'scanning' || s?.state === 'importing' ? 1_000 : false;
 }
 
 const SEARCH_CACHE ={ staleTime: 5 * 60_000, gcTime: 10 * 60_000, enabled: false } as const;
@@ -295,6 +301,12 @@ export const queries = {
 		refetchInterval: poll ? 5_000 : (false as const)
 	}),
 	rootFolders: (mt: T.MediaType) => ({ queryKey: keys.rootFolders.list(mt), queryFn: () => api.rootFolders.list(mt) }),
+	diskImport: () => ({
+		queryKey: keys.diskImport,
+		queryFn: api.diskImport.get,
+		staleTime: 0,
+		refetchInterval: (q: { state: { data?: T.DiskImport } }) => diskImportRefetchInterval(q.state.data)
+	}),
 	indexers: () => ({ queryKey: keys.indexers, queryFn: api.indexers.list }),
 	// Definitions change only when their files are reloaded, uploaded or deleted.
 	indexerDefinitions: () => ({ queryKey: keys.indexerDefinitions, queryFn: api.indexers.definitions, staleTime: Infinity }),
@@ -319,6 +331,9 @@ const libraryMarks: QueryKey[] = [
 
 const invalidate = (qc: QueryClient, ...queryKeys: QueryKey[]) =>
 	Promise.all(queryKeys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+
+/** Refreshes everything that shows library titles, after the server changed them in the background. */
+export const libraryChanged = (qc: QueryClient) => invalidate(qc, keys.movies.all, keys.series.all, ...libraryMarks);
 
 /**
  * Mutation option factories. Each one names exactly which cached data it
@@ -507,6 +522,15 @@ export const mutations = {
 	deleteRootFolder: (qc: QueryClient) => ({
 		mutationFn: (id: number) => api.rootFolders.remove(id),
 		onSuccess: () => invalidate(qc, keys.rootFolders.all)
+	}),
+	// Both run in the background: they answer with how far along they are.
+	scanDisk: (qc: QueryClient) => ({
+		mutationFn: (rootFolderId?: number) => api.diskImport.scan(rootFolderId),
+		onSuccess: (s: T.DiskImport) => void qc.setQueryData(keys.diskImport, s)
+	}),
+	importFromDisk: (qc: QueryClient) => ({
+		mutationFn: (input: T.DiskImportRequest) => api.diskImport.run(input),
+		onSuccess: (s: T.DiskImport) => void qc.setQueryData(keys.diskImport, s)
 	}),
 	saveIndexer: (qc: QueryClient) => ({
 		mutationFn: (v: { id?: number; input: T.IndexerInput }) =>

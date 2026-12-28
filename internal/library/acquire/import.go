@@ -109,14 +109,14 @@ func (s *Service) executeImport(ctx context.Context, dl *torrent.Download, r db.
 	}
 	err = s.store.WithTx(ctx, func(q *db.Queries) error {
 		for _, p := range plan {
-			dst := p.dst
+			dst, size := p.dst, p.size
 			if p.movieID != 0 {
-				if err := q.SetMovieFile(ctx, db.SetMovieFileParams{ID: p.movieID, FilePath: &dst, FileQuality: &r.Quality}); err != nil {
+				if err := q.SetMovieFile(ctx, db.SetMovieFileParams{ID: p.movieID, FilePath: &dst, FileQuality: &r.Quality, FileSize: &size}); err != nil {
 					return err
 				}
 			}
 			for _, id := range p.episodeIDs {
-				if err := q.SetEpisodeFile(ctx, db.SetEpisodeFileParams{ID: id, FilePath: &dst, FileQuality: &r.Quality}); err != nil {
+				if err := q.SetEpisodeFile(ctx, db.SetEpisodeFileParams{ID: id, FilePath: &dst, FileQuality: &r.Quality, FileSize: &size}); err != nil {
 					return err
 				}
 			}

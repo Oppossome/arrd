@@ -33,7 +33,7 @@
 	</div>
 	<div class="info">
 		<div class="head">
-			<Text size="sm" mono as="span">{code}</Text>
+			<span class="number" aria-hidden="true">{episode}</span>
 			<span class="name"><Text as="span">{title || 'TBA'}</Text></span>
 			{@render status?.()}
 		</div>
@@ -50,17 +50,17 @@
 <style>
 	.episode {
 		display: grid;
-		grid-template-columns: 10rem 1fr auto;
+		grid-template-columns: 9rem minmax(0, 1fr) auto;
 		gap: var(--space-4);
 		align-items: center;
-		padding: var(--space-3);
-		border-radius: var(--radius-md);
-		transition: background var(--transition-fast);
+		padding: var(--space-4) 0;
+		border-bottom: 1px solid var(--color-border);
 	}
-	.episode:hover {
-		background: var(--color-surface-raised);
+	.episode:last-child {
+		border-bottom: 0;
 	}
 	.still {
+		position: relative;
 		display: grid;
 		place-items: center;
 		aspect-ratio: 16 / 9;
@@ -70,6 +70,13 @@
 		color: var(--color-text-muted);
 		font-size: var(--text-xl);
 		font-weight: var(--weight-bold);
+	}
+	.still::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px var(--color-hairline);
 	}
 	img {
 		width: 100%;
@@ -87,7 +94,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2) var(--space-3);
+		gap: var(--space-1) var(--space-3);
+	}
+	.number {
+		color: var(--color-text-muted);
+		font-variant-numeric: tabular-nums;
 	}
 	.name {
 		font-weight: var(--weight-medium);
@@ -106,9 +117,13 @@
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}
-	@media (max-width: 40rem) {
+	@media (max-width: 48rem) {
 		.episode {
-			grid-template-columns: 7rem 1fr;
+			grid-template-columns: 6.5rem minmax(0, 1fr);
+			gap: var(--space-2) var(--space-3);
+		}
+		.overview {
+			display: none;
 		}
 		.actions {
 			grid-column: 1 / -1;

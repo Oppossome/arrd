@@ -13,7 +13,7 @@
 			onSuccess: (r) =>
 				toasts.push(
 					r.grabbed.length ? 'success' : 'info',
-					`RSS: ${r.releases_seen} releases seen, ${r.grabbed.length} grabbed${r.indexer_failures.length ? `, ${r.indexer_failures.length} indexer(s) failed` : ''}`
+					`${r.releases_seen} new releases checked, ${r.grabbed.length} downloading${r.indexer_failures.length ? `, ${r.indexer_failures.length} indexer(s) failed` : ''}`
 				)
-		})}>RSS sync now</Button
+		})}>Check for new releases</Button
 >

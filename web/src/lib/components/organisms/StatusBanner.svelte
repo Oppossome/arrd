@@ -19,10 +19,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-2) var(--space-5);
-		border-bottom: 1px solid var(--color-danger);
-		background: var(--color-surface);
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-3) var(--gutter);
+		background: var(--color-danger-tint);
+	}
+	.banner > :global(svg) {
 		color: var(--color-danger);
 	}
 </style>
