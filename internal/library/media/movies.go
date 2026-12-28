@@ -22,32 +22,39 @@ const (
 	MovieDownloading MovieStatus = "downloading" // a download is in progress or awaiting import
 	MovieDownloaded  MovieStatus = "downloaded"
 	MovieUnmonitored MovieStatus = "unmonitored"
+	MovieUpcoming    MovieStatus = "upcoming" // monitored, not out yet
 )
 
 // Movie is a movie in the library.
 type Movie struct {
-	ID            int64       `json:"id"`
-	TMDBID        int64       `json:"tmdb_id"`
-	IMDBID        *string     `json:"imdb_id,omitempty"`
-	Title         string      `json:"title"`
-	OriginalTitle string      `json:"original_title"`
-	Year          int         `json:"year"`
-	Overview      string      `json:"overview"`
-	PosterPath    *string     `json:"poster_path,omitempty"`
-	BackdropPath  *string     `json:"backdrop_path,omitempty"`
-	RootFolderID  int64       `json:"root_folder_id"`
-	Monitored     bool        `json:"monitored"`
-	FilePath      *string     `json:"file_path,omitempty"`
-	FileQuality   *string     `json:"file_quality,omitempty"`
+	ID            int64   `json:"id"`
+	TMDBID        int64   `json:"tmdb_id"`
+	IMDBID        *string `json:"imdb_id,omitempty"`
+	Title         string  `json:"title"`
+	OriginalTitle string  `json:"original_title"`
+	Year          int     `json:"year"`
+	Overview      string  `json:"overview"`
+	PosterPath    *string `json:"poster_path,omitempty"`
+	BackdropPath  *string `json:"backdrop_path,omitempty"`
+	RootFolderID  int64   `json:"root_folder_id"`
+	Monitored     bool    `json:"monitored"`
+	FilePath      *string `json:"file_path,omitempty"`
+	FileQuality   *string `json:"file_quality,omitempty"`
+	FileSize      *int64  `json:"file_size,omitempty"` // bytes
+	// Rating is TMDB's average score, 0-10; nil if unknown.
+	Rating *float64 `json:"rating,omitempty"`
+	// AvailableFrom is the day (YYYY-MM-DD) it can be watched at home.
+	AvailableFrom *string     `json:"available_from,omitempty"`
 	AddedAt       string      `json:"added_at"`
 	Status        MovieStatus `json:"status"`
 }
 
-func movieFromRow(r db.Movie, activeDownload bool) Movie {
+func movieFromRow(r db.Movie, activeDownload bool, today string) Movie {
 	m := Movie{
 		ID: r.ID, TMDBID: r.TMDBID, IMDBID: r.IMDBID, Title: r.Title, OriginalTitle: r.OriginalTitle,
 		Year: int(r.Year), Overview: r.Overview, PosterPath: r.PosterPath, BackdropPath: OptString(r.BackdropPath), RootFolderID: r.RootFolderID, Monitored: r.Monitored,
-		FilePath: r.FilePath, FileQuality: r.FileQuality, AddedAt: r.AddedAt,
+		FilePath: r.FilePath, FileQuality: r.FileQuality, FileSize: r.FileSize, AddedAt: r.AddedAt,
+		Rating: optRating(r.Rating), AvailableFrom: r.AvailableFrom,
 	}
 	switch {
 	case r.FilePath != nil:
@@ -56,10 +63,26 @@ func movieFromRow(r db.Movie, activeDownload bool) Movie {
 		m.Status = MovieDownloading
 	case !r.Monitored:
 		m.Status = MovieUnmonitored
+	case !MovieIsOut(r, today):
+		m.Status = MovieUpcoming
 	default:
 		m.Status = MovieMissing
 	}
 	return m
+}
+
+// MovieIsOut reports whether m can be watched at home by today
+// (YYYY-MM-DD). A movie without a known date counts as out.
+func MovieIsOut(m db.Movie, today string) bool {
+	return m.AvailableFrom == nil || *m.AvailableFrom <= today
+}
+
+// optRating returns nil for a score that is unknown or has no votes.
+func optRating(r *float64) *float64 {
+	if r == nil || *r == 0 {
+		return nil
+	}
+	return r
 }
 
 // LookupMovies searches TMDB, keeping the movies that pass filter and marking
@@ -89,7 +112,7 @@ type AddMovieInput struct {
 	RootFolderID *int64 `json:"root_folder_id"`
 	// Monitored defaults to true.
 	Monitored *bool `json:"monitored"`
-	// Search starts an automatic search right after adding.
+	// Search starts an automatic search right after adding, if it is out.
 	Search bool `json:"search"`
 }
 
@@ -126,6 +149,7 @@ func (s *Service) AddMovie(ctx context.Context, in AddMovieInput) (Movie, error)
 	row, err := s.store.CreateMovie(ctx, db.CreateMovieParams{
 		TMDBID: meta.TMDBID, IMDBID: imdb, Title: meta.Title, OriginalTitle: meta.OriginalTitle,
 		Year: int64(meta.Year), Overview: meta.Overview, PosterPath: OptString(meta.PosterPath), BackdropPath: meta.BackdropPath, RootFolderID: root.ID, Monitored: monitored,
+		Rating: &meta.VoteAverage, AvailableFrom: OptString(meta.AvailableFrom),
 	})
 	if err != nil {
 		if apperr.IsUniqueViolation(err) {
@@ -134,7 +158,7 @@ func (s *Service) AddMovie(ctx context.Context, in AddMovieInput) (Movie, error)
 		return Movie{}, fmt.Errorf("add movie: %w", err)
 	}
 	s.log.Info().Int64("movie", row.ID).Str("title", row.Title).Int64("year", row.Year).Msg("movie added")
-	if in.Search && monitored {
+	if in.Search && monitored && MovieIsOut(row, s.Today()) {
 		// The search outcome is visible in the queue and logs; adding has
 		// succeeded either way.
 		go func() {
@@ -143,7 +167,7 @@ func (s *Service) AddMovie(ctx context.Context, in AddMovieInput) (Movie, error)
 			}
 		}()
 	}
-	return movieFromRow(row, false), nil
+	return movieFromRow(row, false, s.Today()), nil
 }
 
 // Movies lists the library.
@@ -157,8 +181,9 @@ func (s *Service) Movies(ctx context.Context) ([]Movie, error) {
 		return nil, err
 	}
 	out := make([]Movie, len(rows))
+	today := s.Today()
 	for i, r := range rows {
-		out[i] = movieFromRow(r, active.Movies[r.ID])
+		out[i] = movieFromRow(r, active.Movies[r.ID], today)
 	}
 	return out, nil
 }
@@ -173,7 +198,7 @@ func (s *Service) Movie(ctx context.Context, id int64) (Movie, error) {
 	if err != nil {
 		return Movie{}, fmt.Errorf("list downloads: %w", err)
 	}
-	return movieFromRow(row, hasActive(dls)), nil
+	return movieFromRow(row, hasActive(dls), s.Today()), nil
 }
 
 func hasActive(dls []db.Download) bool {

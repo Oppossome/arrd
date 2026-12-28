@@ -141,7 +141,7 @@ func TestMovieEndToEnd(t *testing.T) {
 	if row.Metainfo == nil {
 		t.Error("metainfo was not saved for the magnet download")
 	}
-	if wanted, _ := env.Store.ListWantedMovies(ctx); len(wanted) != 0 {
+	if wanted, _ := env.Store.ListWantedMovies(ctx, env.Svc.Media.Today()); len(wanted) != 0 {
 		t.Errorf("movie still wanted after import: %+v", wanted)
 	}
 

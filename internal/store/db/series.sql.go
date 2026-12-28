@@ -21,9 +21,9 @@ func (q *Queries) CountSeriesInRootFolder(ctx context.Context, rootFolderID int6
 }
 
 const createSeries = `-- name: CreateSeries :one
-INSERT INTO series (tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-RETURNING id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at
+INSERT INTO series (tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, rating)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+RETURNING id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating
 `
 
 type CreateSeriesParams struct {
@@ -39,6 +39,7 @@ type CreateSeriesParams struct {
 	BackdropPath  string
 	RootFolderID  int64
 	Monitored     bool
+	Rating        *float64
 }
 
 func (q *Queries) CreateSeries(ctx context.Context, arg CreateSeriesParams) (Series, error) {
@@ -55,6 +56,7 @@ func (q *Queries) CreateSeries(ctx context.Context, arg CreateSeriesParams) (Ser
 		arg.BackdropPath,
 		arg.RootFolderID,
 		arg.Monitored,
+		arg.Rating,
 	)
 	var i Series
 	err := row.Scan(
@@ -73,6 +75,7 @@ func (q *Queries) CreateSeries(ctx context.Context, arg CreateSeriesParams) (Ser
 		&i.Monitored,
 		&i.AddedAt,
 		&i.LastRefreshedAt,
+		&i.Rating,
 	)
 	return i, err
 }
@@ -90,7 +93,7 @@ func (q *Queries) DeleteSeries(ctx context.Context, id int64) (int64, error) {
 }
 
 const getEpisode = `-- name: GetEpisode :one
-SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality FROM episodes WHERE id = ?1
+SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes WHERE id = ?1
 `
 
 func (q *Queries) GetEpisode(ctx context.Context, id int64) (Episode, error) {
@@ -106,12 +109,13 @@ func (q *Queries) GetEpisode(ctx context.Context, id int64) (Episode, error) {
 		&i.Monitored,
 		&i.FilePath,
 		&i.FileQuality,
+		&i.FileSize,
 	)
 	return i, err
 }
 
 const getSeries = `-- name: GetSeries :one
-SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at FROM series WHERE id = ?1
+SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating FROM series WHERE id = ?1
 `
 
 func (q *Queries) GetSeries(ctx context.Context, id int64) (Series, error) {
@@ -133,12 +137,13 @@ func (q *Queries) GetSeries(ctx context.Context, id int64) (Series, error) {
 		&i.Monitored,
 		&i.AddedAt,
 		&i.LastRefreshedAt,
+		&i.Rating,
 	)
 	return i, err
 }
 
 const getSeriesByTMDBID = `-- name: GetSeriesByTMDBID :one
-SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at FROM series WHERE tmdb_id = ?1
+SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating FROM series WHERE tmdb_id = ?1
 `
 
 func (q *Queries) GetSeriesByTMDBID(ctx context.Context, tmdbID int64) (Series, error) {
@@ -160,12 +165,13 @@ func (q *Queries) GetSeriesByTMDBID(ctx context.Context, tmdbID int64) (Series, 
 		&i.Monitored,
 		&i.AddedAt,
 		&i.LastRefreshedAt,
+		&i.Rating,
 	)
 	return i, err
 }
 
 const listEpisodes = `-- name: ListEpisodes :many
-SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality FROM episodes WHERE series_id = ?1 ORDER BY season, episode
+SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes WHERE series_id = ?1 ORDER BY season, episode
 `
 
 func (q *Queries) ListEpisodes(ctx context.Context, seriesID int64) ([]Episode, error) {
@@ -187,6 +193,7 @@ func (q *Queries) ListEpisodes(ctx context.Context, seriesID int64) ([]Episode, 
 			&i.Monitored,
 			&i.FilePath,
 			&i.FileQuality,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -201,35 +208,68 @@ func (q *Queries) ListEpisodes(ctx context.Context, seriesID int64) ([]Episode, 
 	return items, nil
 }
 
-const listMonitoredSeries = `-- name: ListMonitoredSeries :many
-SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at FROM series WHERE monitored = 1 ORDER BY title
+const listEpisodesMissingFileSize = `-- name: ListEpisodesMissingFileSize :many
+SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes WHERE file_path IS NOT NULL AND file_size IS NULL ORDER BY id
 `
 
-func (q *Queries) ListMonitoredSeries(ctx context.Context) ([]Series, error) {
-	rows, err := q.db.QueryContext(ctx, listMonitoredSeries)
+func (q *Queries) ListEpisodesMissingFileSize(ctx context.Context) ([]Episode, error) {
+	rows, err := q.db.QueryContext(ctx, listEpisodesMissingFileSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Series{}
+	items := []Episode{}
 	for rows.Next() {
-		var i Series
+		var i Episode
 		if err := rows.Scan(
 			&i.ID,
-			&i.TMDBID,
-			&i.TVDBID,
-			&i.IMDBID,
+			&i.SeriesID,
+			&i.Season,
+			&i.Episode,
 			&i.Title,
-			&i.OriginalTitle,
-			&i.Year,
-			&i.Overview,
-			&i.Status,
-			&i.PosterPath,
-			&i.BackdropPath,
-			&i.RootFolderID,
+			&i.AirDate,
 			&i.Monitored,
-			&i.AddedAt,
-			&i.LastRefreshedAt,
+			&i.FilePath,
+			&i.FileQuality,
+			&i.FileSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEpisodesWithFile = `-- name: ListEpisodesWithFile :many
+SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes WHERE file_path IS NOT NULL ORDER BY id
+`
+
+func (q *Queries) ListEpisodesWithFile(ctx context.Context) ([]Episode, error) {
+	rows, err := q.db.QueryContext(ctx, listEpisodesWithFile)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Episode{}
+	for rows.Next() {
+		var i Episode
+		if err := rows.Scan(
+			&i.ID,
+			&i.SeriesID,
+			&i.Season,
+			&i.Episode,
+			&i.Title,
+			&i.AirDate,
+			&i.Monitored,
+			&i.FilePath,
+			&i.FileQuality,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -245,7 +285,7 @@ func (q *Queries) ListMonitoredSeries(ctx context.Context) ([]Series, error) {
 }
 
 const listSeasonEpisodes = `-- name: ListSeasonEpisodes :many
-SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality FROM episodes WHERE series_id = ?1 AND season = ?2 ORDER BY episode
+SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes WHERE series_id = ?1 AND season = ?2 ORDER BY episode
 `
 
 type ListSeasonEpisodesParams struct {
@@ -272,6 +312,7 @@ func (q *Queries) ListSeasonEpisodes(ctx context.Context, arg ListSeasonEpisodes
 			&i.Monitored,
 			&i.FilePath,
 			&i.FileQuality,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -287,7 +328,7 @@ func (q *Queries) ListSeasonEpisodes(ctx context.Context, arg ListSeasonEpisodes
 }
 
 const listSeries = `-- name: ListSeries :many
-SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at FROM series ORDER BY title, year
+SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating FROM series ORDER BY title, year
 `
 
 func (q *Queries) ListSeries(ctx context.Context) ([]Series, error) {
@@ -315,6 +356,7 @@ func (q *Queries) ListSeries(ctx context.Context) ([]Series, error) {
 			&i.Monitored,
 			&i.AddedAt,
 			&i.LastRefreshedAt,
+			&i.Rating,
 		); err != nil {
 			return nil, err
 		}
@@ -330,7 +372,7 @@ func (q *Queries) ListSeries(ctx context.Context) ([]Series, error) {
 }
 
 const listSeriesMissingBackdrop = `-- name: ListSeriesMissingBackdrop :many
-SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at FROM series WHERE backdrop_path = '' ORDER BY id
+SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating FROM series WHERE backdrop_path = '' ORDER BY id
 `
 
 func (q *Queries) ListSeriesMissingBackdrop(ctx context.Context) ([]Series, error) {
@@ -358,6 +400,52 @@ func (q *Queries) ListSeriesMissingBackdrop(ctx context.Context) ([]Series, erro
 			&i.Monitored,
 			&i.AddedAt,
 			&i.LastRefreshedAt,
+			&i.Rating,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSeriesToRefresh = `-- name: ListSeriesToRefresh :many
+SELECT id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating FROM series WHERE monitored = 1 OR rating IS NULL ORDER BY title
+`
+
+// Monitored series, and those whose rating was never read.
+func (q *Queries) ListSeriesToRefresh(ctx context.Context) ([]Series, error) {
+	rows, err := q.db.QueryContext(ctx, listSeriesToRefresh)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Series{}
+	for rows.Next() {
+		var i Series
+		if err := rows.Scan(
+			&i.ID,
+			&i.TMDBID,
+			&i.TVDBID,
+			&i.IMDBID,
+			&i.Title,
+			&i.OriginalTitle,
+			&i.Year,
+			&i.Overview,
+			&i.Status,
+			&i.PosterPath,
+			&i.BackdropPath,
+			&i.RootFolderID,
+			&i.Monitored,
+			&i.AddedAt,
+			&i.LastRefreshedAt,
+			&i.Rating,
 		); err != nil {
 			return nil, err
 		}
@@ -373,7 +461,7 @@ func (q *Queries) ListSeriesMissingBackdrop(ctx context.Context) ([]Series, erro
 }
 
 const listWantedEpisodes = `-- name: ListWantedEpisodes :many
-SELECT e.id, e.series_id, e.season, e.episode, e.title, e.air_date, e.monitored, e.file_path, e.file_quality FROM episodes e
+SELECT e.id, e.series_id, e.season, e.episode, e.title, e.air_date, e.monitored, e.file_path, e.file_quality, e.file_size FROM episodes e
 JOIN series s ON s.id = e.series_id
 WHERE s.monitored = 1 AND e.monitored = 1 AND e.file_path IS NULL
   AND e.air_date IS NOT NULL AND e.air_date <= CAST(?1 AS TEXT)
@@ -406,6 +494,7 @@ func (q *Queries) ListWantedEpisodes(ctx context.Context, today string) ([]Episo
 			&i.Monitored,
 			&i.FilePath,
 			&i.FileQuality,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -421,17 +510,37 @@ func (q *Queries) ListWantedEpisodes(ctx context.Context, today string) ([]Episo
 }
 
 const setEpisodeFile = `-- name: SetEpisodeFile :exec
-UPDATE episodes SET file_path = ?1, file_quality = ?2 WHERE id = ?3
+UPDATE episodes SET file_path = ?1, file_quality = ?2, file_size = ?3 WHERE id = ?4
 `
 
 type SetEpisodeFileParams struct {
 	FilePath    *string
 	FileQuality *string
+	FileSize    *int64
 	ID          int64
 }
 
 func (q *Queries) SetEpisodeFile(ctx context.Context, arg SetEpisodeFileParams) error {
-	_, err := q.db.ExecContext(ctx, setEpisodeFile, arg.FilePath, arg.FileQuality, arg.ID)
+	_, err := q.db.ExecContext(ctx, setEpisodeFile,
+		arg.FilePath,
+		arg.FileQuality,
+		arg.FileSize,
+		arg.ID,
+	)
+	return err
+}
+
+const setEpisodeFileSize = `-- name: SetEpisodeFileSize :exec
+UPDATE episodes SET file_size = ?1 WHERE id = ?2
+`
+
+type SetEpisodeFileSizeParams struct {
+	FileSize *int64
+	ID       int64
+}
+
+func (q *Queries) SetEpisodeFileSize(ctx context.Context, arg SetEpisodeFileSizeParams) error {
+	_, err := q.db.ExecContext(ctx, setEpisodeFileSize, arg.FileSize, arg.ID)
 	return err
 }
 
@@ -488,8 +597,8 @@ const updateSeriesMetadata = `-- name: UpdateSeriesMetadata :exec
 UPDATE series SET
     tvdb_id = ?1, imdb_id = ?2, title = ?3, original_title = ?4,
     year = ?5, overview = ?6, status = ?7, poster_path = ?8, backdrop_path = ?9,
-    last_refreshed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-WHERE id = ?10
+    rating = ?10, last_refreshed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+WHERE id = ?11
 `
 
 type UpdateSeriesMetadataParams struct {
@@ -502,6 +611,7 @@ type UpdateSeriesMetadataParams struct {
 	Status        string
 	PosterPath    *string
 	BackdropPath  string
+	Rating        *float64
 	ID            int64
 }
 
@@ -516,6 +626,7 @@ func (q *Queries) UpdateSeriesMetadata(ctx context.Context, arg UpdateSeriesMeta
 		arg.Status,
 		arg.PosterPath,
 		arg.BackdropPath,
+		arg.Rating,
 		arg.ID,
 	)
 	return err
@@ -524,7 +635,7 @@ func (q *Queries) UpdateSeriesMetadata(ctx context.Context, arg UpdateSeriesMeta
 const updateSeriesSettings = `-- name: UpdateSeriesSettings :one
 UPDATE series SET monitored = ?1, root_folder_id = ?2
 WHERE id = ?3
-RETURNING id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at
+RETURNING id, tmdb_id, tvdb_id, imdb_id, title, original_title, year, overview, status, poster_path, backdrop_path, root_folder_id, monitored, added_at, last_refreshed_at, rating
 `
 
 type UpdateSeriesSettingsParams struct {
@@ -552,6 +663,7 @@ func (q *Queries) UpdateSeriesSettings(ctx context.Context, arg UpdateSeriesSett
 		&i.Monitored,
 		&i.AddedAt,
 		&i.LastRefreshedAt,
+		&i.Rating,
 	)
 	return i, err
 }
@@ -562,7 +674,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6)
 ON CONFLICT (series_id, season, episode) DO UPDATE SET
     title = excluded.title,
     air_date = excluded.air_date
-RETURNING id, series_id, season, episode, title, air_date, monitored, file_path, file_quality
+RETURNING id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size
 `
 
 type UpsertEpisodeParams struct {
@@ -594,6 +706,7 @@ func (q *Queries) UpsertEpisode(ctx context.Context, arg UpsertEpisodeParams) (E
 		&i.Monitored,
 		&i.FilePath,
 		&i.FileQuality,
+		&i.FileSize,
 	)
 	return i, err
 }

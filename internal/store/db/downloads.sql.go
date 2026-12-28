@@ -227,7 +227,7 @@ func (q *Queries) ListActiveItemIDs(ctx context.Context) ([]ListActiveItemIDsRow
 }
 
 const listDownloadItemEpisodes = `-- name: ListDownloadItemEpisodes :many
-SELECT e.id, e.series_id, e.season, e.episode, e.title, e.air_date, e.monitored, e.file_path, e.file_quality FROM episodes e
+SELECT e.id, e.series_id, e.season, e.episode, e.title, e.air_date, e.monitored, e.file_path, e.file_quality, e.file_size FROM episodes e
 JOIN download_items di ON di.episode_id = e.id
 WHERE di.download_id = ?1
 ORDER BY e.season, e.episode
@@ -253,6 +253,7 @@ func (q *Queries) ListDownloadItemEpisodes(ctx context.Context, downloadID int64
 			&i.Monitored,
 			&i.FilePath,
 			&i.FileQuality,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}
@@ -268,7 +269,7 @@ func (q *Queries) ListDownloadItemEpisodes(ctx context.Context, downloadID int64
 }
 
 const listDownloadItemMovies = `-- name: ListDownloadItemMovies :many
-SELECT m.id, m.tmdb_id, m.imdb_id, m.title, m.original_title, m.year, m.overview, m.poster_path, m.backdrop_path, m.root_folder_id, m.monitored, m.file_path, m.file_quality, m.added_at FROM movies m
+SELECT m.id, m.tmdb_id, m.imdb_id, m.title, m.original_title, m.year, m.overview, m.poster_path, m.backdrop_path, m.root_folder_id, m.monitored, m.file_path, m.file_quality, m.added_at, m.rating, m.available_from, m.last_refreshed_at, m.file_size FROM movies m
 JOIN download_items di ON di.movie_id = m.id
 WHERE di.download_id = ?1
 ORDER BY m.year, m.title
@@ -299,6 +300,10 @@ func (q *Queries) ListDownloadItemMovies(ctx context.Context, downloadID int64) 
 			&i.FilePath,
 			&i.FileQuality,
 			&i.AddedAt,
+			&i.Rating,
+			&i.AvailableFrom,
+			&i.LastRefreshedAt,
+			&i.FileSize,
 		); err != nil {
 			return nil, err
 		}

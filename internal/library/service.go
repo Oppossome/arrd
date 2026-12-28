@@ -8,6 +8,7 @@
 //   - indexers: configured indexers, site definitions and searching them
 //   - media: the movie and TV library, TMDB browsing and artwork
 //   - acquire: searching, grabbing, downloading and importing releases
+//   - diskimport: adding titles that are already on disk
 //   - mediaservers: Plex, Jellyfin, ... told to rescan after imports
 //   - setup: onboarding
 //   - apperr: the error kinds the services return
@@ -22,6 +23,7 @@ import (
 	"generic-arr-project/internal/geoip"
 	"generic-arr-project/internal/library/acquire"
 	"generic-arr-project/internal/library/auth"
+	"generic-arr-project/internal/library/diskimport"
 	"generic-arr-project/internal/library/engine"
 	"generic-arr-project/internal/library/indexers"
 	"generic-arr-project/internal/library/media"
@@ -53,6 +55,7 @@ type Services struct {
 	Media        *media.Service
 	MediaServers *mediaservers.Service
 	Acquire      *acquire.Service
+	DiskImport   *diskimport.Service
 	Setup        *setup.Service
 
 	geo *geoip.DB
@@ -152,6 +155,11 @@ func New(d Deps) (*Services, error) {
 	}); err != nil {
 		return nil, err
 	}
+	if s.DiskImport, err = diskimport.New(diskimport.Deps{
+		Store: d.Store, Settings: s.Settings, Media: s.Media, Searcher: wantedSearcher{s}, Log: log, Now: now,
+	}); err != nil {
+		return nil, err
+	}
 	if s.Setup, err = setup.New(setup.Deps{
 		Store: d.Store, Auth: s.Auth, Settings: s.Settings, VPN: s.VPN, Indexers: s.Indexers, Engine: s.Engine,
 		DataDir: d.DataDir, Log: log,
@@ -190,8 +198,12 @@ func (s *Services) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop closes the engine and tunnel. Call on shutdown.
-func (s *Services) Stop() { s.Engine.Stop() }
+// Stop ends a running disk import and closes the engine and tunnel. Call
+// on shutdown.
+func (s *Services) Stop() {
+	s.DiskImport.Stop()
+	s.Engine.Stop()
+}
 
 // retryRuntime restarts a failed engine once onboarding is complete.
 func (s *Services) retryRuntime(ctx context.Context) {

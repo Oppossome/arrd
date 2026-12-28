@@ -168,10 +168,10 @@ func releasedParts(parts []metadata.Movie, thisYear int) []metadata.Movie {
 	return out
 }
 
-// SearchWantedMovies auto-searches every monitored movie without a file or
-// active download, except those left to the user after failures.
+// SearchWantedMovies auto-searches every monitored movie that is out and has
+// no file or active download, except those left to the user after failures.
 func (s *Service) SearchWantedMovies(ctx context.Context) error {
-	wanted, err := s.store.ListWantedMovies(ctx)
+	wanted, err := s.store.ListWantedMovies(ctx, s.media.Today())
 	if err != nil {
 		return fmt.Errorf("list wanted movies: %w", err)
 	}

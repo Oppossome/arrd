@@ -12,7 +12,7 @@ type Schedule struct {
 	CheckVPN         time.Duration // keep a PIA tunnel and forwarded port alive
 	PurgeSessions    time.Duration // delete expired login sessions
 	RSSSync          time.Duration // grab new releases from indexer feeds
-	RefreshSeries    time.Duration // pick up new episodes and air dates
+	RefreshSeries    time.Duration // pick up new episodes, dates and ratings
 	WantedSearch     time.Duration // active search for missing movies and episodes
 	UpdateGeoIP      time.Duration // refresh the peer geolocation database; 0 disables
 	NotifyServers    time.Duration // ask media servers to rescan after imports
@@ -84,8 +84,10 @@ func (s *Services) RunScheduler(ctx context.Context, sch Schedule) {
 			logErr("rss sync", err)
 			rss.Reset(sch.RSSSync)
 		case <-refresh.C:
-			s.log.Info().Msg("refreshing series metadata")
+			s.log.Info().Msg("refreshing library metadata")
+			logErr("record file sizes", s.Media.RecordFileSizes(ctx))
 			logErr("refresh series", s.Media.RefreshAllSeries(ctx))
+			logErr("refresh movies", s.Media.RefreshMovies(ctx))
 			logErr("backfill backdrops", s.Media.BackfillBackdrops(ctx))
 			refresh.Reset(sch.RefreshSeries)
 		case <-wanted.C:

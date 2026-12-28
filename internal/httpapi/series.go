@@ -103,6 +103,8 @@ func toAPISeries(s media.Series) apigen.Series {
 		Monitored:       s.Monitored,
 		AddedAt:         s.AddedAt,
 		LastRefreshedAt: s.LastRefreshedAt,
+		Rating:          s.Rating,
+		SizeOnDisk:      s.SizeOnDisk,
 		Seasons:         mapSlice(s.Seasons, toAPISeasonStatus),
 	}
 }
@@ -114,6 +116,8 @@ func toAPISeasonStatus(s media.SeasonStatus) apigen.SeasonStatus {
 		Downloaded: s.Downloaded,
 		Monitored:  s.Monitored,
 		Aired:      s.Aired,
+		Missing:    s.Missing,
+		Upcoming:   s.Upcoming,
 		Complete:   s.Complete,
 	}
 }
@@ -129,6 +133,7 @@ func toAPIEpisode(e media.Episode) apigen.Episode {
 		Monitored:   e.Monitored,
 		FilePath:    e.FilePath,
 		FileQuality: e.FileQuality,
+		FileSize:    e.FileSize,
 		Downloading: e.Downloading,
 	}
 }
@@ -166,4 +171,3 @@ func fromAPIAddSeries(in apigen.AddSeriesRequest) media.AddSeriesInput {
 func fromAPIUpdateSeries(in apigen.UpdateSeriesRequest) media.UpdateSeriesInput {
 	return media.UpdateSeriesInput{Monitored: in.Monitored, RootFolderID: in.RootFolderID}
 }
-

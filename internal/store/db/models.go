@@ -59,6 +59,7 @@ type Episode struct {
 	Monitored   bool
 	FilePath    *string
 	FileQuality *string
+	FileSize    *int64
 }
 
 type FailedRelease struct {
@@ -101,20 +102,24 @@ type MediaServer struct {
 }
 
 type Movie struct {
-	ID            int64
-	TMDBID        int64
-	IMDBID        *string
-	Title         string
-	OriginalTitle string
-	Year          int64
-	Overview      string
-	PosterPath    *string
-	BackdropPath  string
-	RootFolderID  int64
-	Monitored     bool
-	FilePath      *string
-	FileQuality   *string
-	AddedAt       string
+	ID              int64
+	TMDBID          int64
+	IMDBID          *string
+	Title           string
+	OriginalTitle   string
+	Year            int64
+	Overview        string
+	PosterPath      *string
+	BackdropPath    string
+	RootFolderID    int64
+	Monitored       bool
+	FilePath        *string
+	FileQuality     *string
+	AddedAt         string
+	Rating          *float64
+	AvailableFrom   *string
+	LastRefreshedAt *string
+	FileSize        *int64
 }
 
 type QualitySetting struct {
@@ -147,6 +152,7 @@ type Series struct {
 	Monitored       bool
 	AddedAt         string
 	LastRefreshedAt *string
+	Rating          *float64
 }
 
 type Session struct {

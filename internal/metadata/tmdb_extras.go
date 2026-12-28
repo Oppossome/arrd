@@ -1,6 +1,9 @@
 package metadata
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // maxCast is how many top-billed cast members a detail lookup keeps.
 const maxCast = 12
@@ -110,6 +113,8 @@ type tmdbReleaseDates struct {
 		Country      string `json:"iso_3166_1"`
 		ReleaseDates []struct {
 			Certification string `json:"certification"`
+			Type          int    `json:"type"`
+			Date          string `json:"release_date"` // RFC 3339
 		} `json:"release_dates"`
 	} `json:"results"`
 }
@@ -127,6 +132,52 @@ func (r tmdbReleaseDates) certification() string {
 		}
 	}
 	return ""
+}
+
+// TMDB release types from which a movie can be watched at home.
+const (
+	releaseDigital = 4
+	releaseTV      = 6
+)
+
+// firstHomeRelease is the earliest digital, disc or TV release in any
+// country (YYYY-MM-DD); empty if none is listed.
+func (r tmdbReleaseDates) firstHomeRelease() string {
+	first := ""
+	for _, c := range r.Results {
+		for _, d := range c.ReleaseDates {
+			if d.Type < releaseDigital || d.Type > releaseTV || len(d.Date) < len(time.DateOnly) {
+				continue
+			}
+			if day := d.Date[:len(time.DateOnly)]; first == "" || day < first {
+				first = day
+			}
+		}
+	}
+	return first
+}
+
+const (
+	// homeReleaseDelay is how long after its premiere a movie usually
+	// comes out at home.
+	homeReleaseDelay = 90 * 24 * time.Hour
+	// maxHomeReleaseDelay tells a first home release from a reissue: a
+	// disc listed years later says nothing about the earlier ones.
+	maxHomeReleaseDelay = 365 * 24 * time.Hour
+)
+
+// availableFrom is the day a movie can be watched at home: its first home
+// release, or an estimate from its premiere when none is listed. Empty if
+// neither date is known.
+func availableFrom(premiere, home string) string {
+	released, err := time.Parse(time.DateOnly, premiere)
+	if err != nil {
+		return home
+	}
+	if day, err := time.Parse(time.DateOnly, home); err == nil && day.Sub(released) <= maxHomeReleaseDelay {
+		return home
+	}
+	return released.Add(homeReleaseDelay).Format(time.DateOnly)
 }
 
 type tmdbContentRatings struct {
