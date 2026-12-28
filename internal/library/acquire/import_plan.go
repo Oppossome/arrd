@@ -136,7 +136,8 @@ func (s *Service) loadSeriesImport(ctx context.Context, r db.Download, files []i
 // keeps reports whether e has a file that the download may not replace.
 func (si seriesImport) keeps(e db.Episode) bool {
 	expected := slices.ContainsFunc(si.expected, func(x db.Episode) bool { return x.ID == e.ID })
-	return e.FilePath != nil && !(si.download.ReplaceExisting && expected)
+	replaceable := si.download.ReplaceExisting && expected
+	return e.FilePath != nil && !replaceable
 }
 
 // planEpisodes places each video file in its series' season folder, as the
