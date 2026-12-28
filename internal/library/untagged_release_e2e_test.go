@@ -38,6 +38,11 @@ func TestChosenReleaseWithoutSeason(t *testing.T) {
 			map[string]int64{"video.mkv": 25},
 			[]string{"S01E02"}, []string{"S01E02"},
 		},
+		"season with bare episode numbers": {
+			acquire.SeasonTarget(800001, 1),
+			map[string]int64{"[PIKA] Harbor Watch 01 - Pilot [1080p] [AAAA0001].mkv": 21, "[PIKA] Harbor Watch 02 - Low Tide [1080p] [AAAA0002].mkv": 22, "[PIKA] Harbor Watch 03 - Fog Bank [1080p] [AAAA0003].mkv": 23},
+			[]string{"S01E01", "S01E02", "S01E03"}, []string{"S01E01", "S01E02", "S01E03"},
+		},
 		// The largest video of several is no guide to which episode it is.
 		"episode out of a batch": {
 			acquire.EpisodeTarget(800001, 1, 2),

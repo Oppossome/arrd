@@ -145,15 +145,16 @@ func (s *Service) planEpisodes(ctx context.Context, r db.Download, files []impor
 	}
 
 	releaseInfo := release.Parse(r.ReleaseTitle)
+	names := newEpisodeNames(releaseInfo, series, videos, expected, all)
 	trustChoice := isOwn(r) || !releaseInfo.IsTV && len(videos) == 1
 	if trustChoice && len(expected) == 1 {
-		if f, ok := chosenEpisodeFile(videos, expected[0]); ok {
+		if f, ok := chosenEpisodeFile(videos, names, expected[0]); ok {
 			add(f, expected)
 			return plan, nil
 		}
 	}
 	for _, f := range videos {
-		eps, why := episodesInFile(f.Path, episodeInfoForFile(f.Path, releaseInfo, len(videos) == 1), all)
+		eps, why := episodesInFile(f.Path, names.read(f.Path), all)
 		if why != "" {
 			plan.skipped = append(plan.skipped, why)
 			continue
@@ -190,7 +191,7 @@ func episodeImport(r db.Download, f importer.File, root string, series db.Series
 // if it names none or one that does not exist.
 func episodesInFile(path string, info release.Info, all []db.Episode) (eps []db.Episode, why string) {
 	if !info.IsTV || info.SeasonPack || len(info.Episodes) == 0 {
-		return nil, fmt.Sprintf("%s: no episode number in name", path)
+		return nil, fmt.Sprintf("%s: can't tell the season and episode from its name", path)
 	}
 	for _, n := range info.Episodes {
 		i := slices.IndexFunc(all, func(e db.Episode) bool { return int(e.Season) == info.Season && int(e.Episode) == n })
@@ -205,13 +206,13 @@ func episodesInFile(path string, info release.Info, all []db.Episode) (eps []db.
 // chosenEpisodeFile picks the file holding the episode the user chose for
 // their own release: the only video, else the largest one named as that
 // episode, else the largest one that names no episode at all.
-func chosenEpisodeFile(videos []importer.File, chosen db.Episode) (importer.File, bool) {
+func chosenEpisodeFile(videos []importer.File, names episodeNames, chosen db.Episode) (importer.File, bool) {
 	if len(videos) == 1 {
 		return videos[0], true
 	}
 	var named, unnamed importer.File
 	for _, f := range videos {
-		info := episodeInfoForFile(f.Path, release.Info{}, false)
+		info := names.read(f.Path)
 		switch {
 		case info.Covers(int(chosen.Season), int(chosen.Episode)):
 			if f.Size > named.Size {
@@ -225,22 +226,6 @@ func chosenEpisodeFile(videos []importer.File, chosen db.Episode) (importer.File
 		return named, true
 	}
 	return unnamed, unnamed.Path != ""
-}
-
-// episodeInfoForFile finds season/episode numbers for a file: from its
-// name, then its folders, then (for a single-file download) the release.
-func episodeInfoForFile(path string, releaseInfo release.Info, onlyFile bool) release.Info {
-	parts := strings.Split(filepath.ToSlash(path), "/")
-	for i := len(parts) - 1; i >= 0; i-- {
-		info := release.Parse(parts[i])
-		if info.IsTV && !info.SeasonPack && len(info.Episodes) > 0 {
-			return info
-		}
-	}
-	if onlyFile {
-		return releaseInfo
-	}
-	return release.Info{}
 }
 
 // movieForFile finds the expected movie a file holds, from its name, then

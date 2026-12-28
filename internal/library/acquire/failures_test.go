@@ -60,7 +60,7 @@ func TestChosenEpisodeFile(t *testing.T) {
 		"largest without a number":  {[]importer.File{{Path: "a.mkv", Size: 1}, {Path: "b.mkv", Size: 2}, {Path: "Show.S01E03.mkv", Size: 9}}, "b.mkv"},
 		"only other episodes exist": {[]importer.File{{Path: "Show.S01E03.mkv", Size: 1}, {Path: "Show.S01E04.mkv", Size: 2}}, ""},
 	} {
-		f, ok := chosenEpisodeFile(c.files, chosen)
+		f, ok := chosenEpisodeFile(c.files, episodeNames{}, chosen)
 		if f.Path != c.want || ok != (c.want != "") {
 			t.Errorf("%s: %q, %v; want %q", name, f.Path, ok, c.want)
 		}
