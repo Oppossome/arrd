@@ -19,7 +19,8 @@ Much of this project was written with the help of AI coding tools. A person dire
 ## Features
 
 - **Discover and track.** Browse and add titles from TMDB, and see which movies and episodes are still missing.
-- **Search automatically or by hand.** arrd syncs RSS feeds and searches regularly for what's missing. You can also pick a release yourself, or add your own magnet link or `.torrent` file.
+- **Start with what you have.** arrd scans your library folders and adds the movies and shows it recognizes, without moving or renaming a file.
+- **Search automatically or by hand.** arrd syncs RSS feeds and searches regularly for what's missing. It waits for a movie's digital release, because earlier copies are usually fake. You can also pick a release yourself, or add your own magnet link or `.torrent` file.
 - **Download without a separate client.** Torrent traffic can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
 - **Recover from bad releases.** When a release arrd picked stalls for 6 hours or contains no usable video, arrd tries the next best one.
 - **Import and keep seeding.** Files are renamed into your library by hardlink, copy or move. Plex and Jellyfin can be told to rescan.
