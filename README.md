@@ -2,6 +2,12 @@
 
 A self-hosted media manager for movies and TV, in one program. arrd finds releases on the indexers you configure, downloads them with a built-in torrent engine, and imports them into your library folders.
 
+## Built with AI assistance
+
+Much of this project was written with the help of AI coding tools. A person directed and reviewed the changes, but expect bugs and rough edges, and read the code before relying on it for anything important.
+
+## Screenshots
+
 ![The library page, with active downloads above a grid of movie posters](docs/screenshots/library.png)
 
 | Discover | Shows | Releases |
@@ -122,10 +128,6 @@ With rootless Docker, mount `$XDG_RUNTIME_DIR/docker.sock` as `/var/run/docker.s
 - `cmd/arrd`: the entry point. `internal/`: all application code. `web/`: the SvelteKit UI.
 - The HTTP API is defined in `tools/openapi.yaml`. After changing it, or the SQL in `internal/store`, regenerate the code with `go generate ./tools` (Go) and `cd web && npm run gen:api` (TypeScript). Don't edit generated files by hand.
 - Tests: `go test ./...` and `cd web && npm run check && npm test`.
-
-## Built with AI assistance
-
-Much of this project was written with the help of AI coding tools. A person directed and reviewed the changes, but expect bugs and rough edges, and read the code before relying on it for anything important.
 
 ## Disclaimer
 
