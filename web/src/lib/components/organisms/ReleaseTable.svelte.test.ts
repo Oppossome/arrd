@@ -87,6 +87,37 @@ describe('ReleaseTable', () => {
 		expect(grabBody().target).toEqual(target);
 	});
 
+	it('downloads the user’s own magnet link or .torrent file, and shows what is wrong with it', async () => {
+		const target = { kind: 'episode' as const, tmdb_id: 800001, season: 1, episode: 2 };
+		const bodies: Record<string, unknown>[] = [];
+		mockFetch({
+			'POST /api/v1/grabs/own': (_url, init) => {
+				bodies.push(JSON.parse(init.body as string) as Record<string, unknown>);
+				return bodies.length === 1
+					? Response.json({ error: 'That isn’t a complete magnet link.', field: 'magnet' }, { status: 400 })
+					: Response.json({ id: 1 }, { status: 201 });
+			}
+		});
+		const { container } = renderWithClient(ReleaseTable, { target });
+		expect(screen.getByText('Any file you already have for this is deleted once the new one is imported.')).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Add your own…' }));
+		const magnet = await screen.findByLabelText('Magnet link');
+		await fireEvent.input(magnet, { target: { value: ' https://example.invalid ' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+		expect(await screen.findByText('That isn’t a complete magnet link.')).toBeInTheDocument();
+		expect(magnet).toHaveAttribute('aria-invalid', 'true');
+		expect(bodies[0]).toEqual({ target, magnet: 'https://example.invalid' });
+
+		// Choosing a file replaces the link.
+		const file = new File([new Uint8Array([0, 255, 100])], 'mine.torrent');
+		await fireEvent.change(container.ownerDocument.querySelector('input[type=file]')!, { target: { files: [file] } });
+		expect(await screen.findByText('mine.torrent')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+		await waitFor(() => expect(screen.queryByLabelText('Magnet link')).not.toBeInTheDocument());
+		expect(bodies[1]).toEqual({ target, torrent: 'AP9k' });
+	});
+
 	it('puts its heading, search and sort controls in one header', async () => {
 		const { asked } = mockReleases({
 			query: 'Harbor Watch S01E02',

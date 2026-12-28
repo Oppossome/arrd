@@ -27,6 +27,14 @@ export class ApiError extends Error {
 
 const SETUP_TOKEN_KEY = 'arrd.setupToken';
 
+/** A file's bytes in base64, as JSON bodies carry them. */
+async function toBase64(file: Blob): Promise<string> {
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	let binary = '';
+	for (const b of bytes) binary += String.fromCharCode(b);
+	return btoa(binary);
+}
+
 /** The setup token, kept in sessionStorage only while onboarding. */
 export const setupToken = {
 	get(): string | null {
@@ -190,6 +198,11 @@ export const api = {
 			body(http().GET('/api/v1/releases', { params: { query: { ...target, q: q?.trim() || undefined } } })),
 		grab: (target: T.ReleaseTarget, release: T.ReleaseResult) =>
 			body(http().POST('/api/v1/grabs', { body: { target, release } })),
+		/** Downloads the user's own magnet link or .torrent file. */
+		grabOwn: async (target: T.ReleaseTarget, release: { magnet?: string; file?: Blob }) => {
+			const torrent = release.file && (await toBase64(release.file));
+			return body(http().POST('/api/v1/grabs/own', { body: { target, magnet: release.magnet, torrent } }));
+		},
 		autoSearch: (target: T.ReleaseTarget) => body(http().POST('/api/v1/searches', { body: { target } }))
 	},
 

@@ -116,3 +116,10 @@ export function toggleValue(list: string[], value: string): string[] {
 export function rejectionSummary(r: ReleaseResult): string {
 	return (r.rejections ?? []).join(' · ');
 }
+
+/** What downloading a release the user picks does to files they have for target. */
+export function replacementNote(target: ReleaseTarget): string {
+	return target.kind === 'collection'
+		? 'Movies you already have are left alone.'
+		: 'Any file you already have for this is deleted once the new one is imported.';
+}

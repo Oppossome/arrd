@@ -18,6 +18,7 @@ export { default as MediaHero } from './MediaHero.svelte';
 export { default as MediaServerForm } from './MediaServerForm.svelte';
 export { default as Modal } from './Modal.svelte';
 export { default as MonitorToggle } from './MonitorToggle.svelte';
+export { default as OwnReleaseForm } from './OwnReleaseForm.svelte';
 export { default as PeerSummary } from './PeerSummary.svelte';
 export { default as PosterCard } from './PosterCard.svelte';
 export { default as PosterRow } from './PosterRow.svelte';

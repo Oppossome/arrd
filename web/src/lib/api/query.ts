@@ -401,6 +401,11 @@ export const mutations = {
 		mutationFn: (v: { target: T.ReleaseTarget; release: T.ReleaseResult }) => api.releases.grab(v.target, v.release),
 		onSuccess: () => invalidate(qc, keys.queue.all, keys.movies.all, keys.series.all, ...libraryMarks)
 	}),
+	grabOwn: (qc: QueryClient) => ({
+		mutationFn: (v: { target: T.ReleaseTarget; release: { magnet?: string; file?: Blob } }) =>
+			api.releases.grabOwn(v.target, v.release),
+		onSuccess: () => invalidate(qc, keys.queue.all, keys.movies.all, keys.series.all, ...libraryMarks)
+	}),
 	autoSearch: (qc: QueryClient) => ({
 		mutationFn: (target: T.ReleaseTarget) => api.releases.autoSearch(target),
 		onSuccess: () => invalidate(qc, keys.queue.all, keys.movies.all, keys.series.all)
