@@ -17,7 +17,7 @@ const routes = (downloaded: number, queue: Download[] = []) => ({
 			year: 2019,
 			monitored: true,
 			added_at: '2026-11-01T00:00:00Z',
-			seasons: [{ season: 1, episodes: 8, downloaded, monitored: 8, aired: 8, complete: downloaded === 8 }]
+			seasons: [{ season: 1, episodes: 8, downloaded, monitored: 8, aired: 8, missing: 8 - downloaded, upcoming: 0, complete: downloaded === 8 }]
 		}),
 	'GET /api/v1/queue': () => Response.json(queue)
 });

@@ -4,6 +4,7 @@
 import { LIBRARY, type MediaKind } from '../nav/links';
 import type { Movie, Series } from '../api/types';
 import type { ItemDownload } from './downloads';
+import { formatDate, today } from '../utils/format';
 
 export interface LibraryItem {
 	kind: MediaKind;
@@ -15,14 +16,18 @@ export interface LibraryItem {
 	addedAt: string;
 	/** Movies (0 or 1) or episodes that are out and wanted, but not here or on their way. */
 	missing: number;
+	/** A movie that is not out yet, or a show with episodes still to air. */
+	upcoming: boolean;
+	/** TMDB's average score, 0-10; absent without votes. */
+	rating?: number;
 	download?: ItemDownload;
-	/** What there is of it: a movie's quality, or a show's episode count. */
+	/** What there is of it: a movie's quality or release date, or a show's episode count. */
 	have: string;
 	monitored: boolean;
 }
 
-export type LibraryStatus = 'missing' | 'failed' | 'downloading';
-export type LibrarySort = 'title' | 'year' | 'added';
+export type LibraryStatus = 'missing' | 'failed' | 'downloading' | 'upcoming';
+export type LibrarySort = 'title' | 'year' | 'added' | 'rating';
 
 export interface LibraryView {
 	/** Only movies or only shows. */
@@ -36,14 +41,19 @@ export interface LibraryView {
 export const statusFilters: { value: LibraryStatus; label: string }[] = [
 	{ value: 'missing', label: 'Missing' },
 	{ value: 'failed', label: 'Failed' },
-	{ value: 'downloading', label: 'Downloading' }
+	{ value: 'downloading', label: 'Downloading' },
+	{ value: 'upcoming', label: 'Not out yet' }
 ];
 
 export const librarySorts: { value: LibrarySort; label: string }[] = [
 	{ value: 'title', label: 'Title' },
 	{ value: 'year', label: 'Newest' },
-	{ value: 'added', label: 'Recently added' }
+	{ value: 'added', label: 'Recently added' },
+	{ value: 'rating', label: 'Top rated' }
 ];
+
+/** Whether a movie has no file because it isn't out at home yet. */
+export const notOutYet = (m: Movie) => !m.file_path && (m.available_from ?? '') > today();
 
 export function movieItem(m: Movie, download?: ItemDownload): LibraryItem {
 	return {
@@ -55,28 +65,29 @@ export function movieItem(m: Movie, download?: ItemDownload): LibraryItem {
 		poster: m.poster_path,
 		addedAt: m.added_at,
 		missing: m.status === 'missing' && !download ? 1 : 0,
+		upcoming: notOutYet(m),
+		rating: m.rating,
 		download,
-		have: m.file_quality?.split('-').at(-1) ?? '',
+		have: notOutYet(m) ? `Out ${formatDate(m.available_from)}` : (m.file_quality?.split('-').at(-1) ?? ''),
 		monitored: m.monitored
 	};
 }
 
 /** Episode totals over the regular seasons; specials are extras. */
-export function episodeTotals(s: Series): { have: number; aired: number; missing: number } {
-	const total = { have: 0, aired: 0, missing: 0 };
+export function episodeTotals(s: Series): { have: number; aired: number; missing: number; upcoming: number } {
+	const total = { have: 0, aired: 0, missing: 0, upcoming: 0 };
 	for (const x of s.seasons) {
 		if (x.season === 0) continue;
 		total.have += x.downloaded;
 		total.aired += x.aired;
-		// The API counts monitored episodes per season, not which ones, so a
-		// partly monitored season counts at most that many.
-		if (s.monitored) total.missing += Math.max(0, Math.min(x.aired - x.downloaded, x.monitored));
+		total.upcoming += x.upcoming;
+		if (s.monitored) total.missing += x.missing;
 	}
 	return total;
 }
 
 export function seriesItem(s: Series, download?: ItemDownload): LibraryItem {
-	const { have, aired, missing } = episodeTotals(s);
+	const { have, aired, missing, upcoming } = episodeTotals(s);
 	const underWay = download?.kind === 'active' ? download.episodes : 0;
 	return {
 		kind: 'series',
@@ -87,6 +98,8 @@ export function seriesItem(s: Series, download?: ItemDownload): LibraryItem {
 		poster: s.poster_path,
 		addedAt: s.added_at,
 		missing: Math.max(0, missing - underWay),
+		upcoming: upcoming > 0,
+		rating: s.rating,
 		download,
 		have: `${have}/${aired} episodes`,
 		monitored: s.monitored
@@ -101,6 +114,8 @@ export function hasStatus(i: LibraryItem, status: LibraryStatus): boolean {
 			return i.download?.kind === 'failed';
 		case 'downloading':
 			return i.download?.kind === 'active';
+		case 'upcoming':
+			return i.upcoming;
 	}
 }
 
@@ -108,7 +123,8 @@ const sortName = (i: LibraryItem) => i.title.replace(/^(the|an?) /i, '');
 const orders: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
 	title: (a, b) => sortName(a).localeCompare(sortName(b)),
 	year: (a, b) => b.year - a.year || sortName(a).localeCompare(sortName(b)),
-	added: (a, b) => b.addedAt.localeCompare(a.addedAt)
+	added: (a, b) => b.addedAt.localeCompare(a.addedAt),
+	rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || sortName(a).localeCompare(sortName(b))
 };
 
 /** The titles a view shows, in its order. */

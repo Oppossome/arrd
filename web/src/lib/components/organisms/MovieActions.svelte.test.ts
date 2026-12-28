@@ -92,6 +92,17 @@ describe('MovieActions', () => {
 		expect(await screen.findByText('Missing')).toBeInTheDocument();
 	});
 
+	it('offers no automatic search for a movie that is not out yet', async () => {
+		mockFetch(routes(movie({ monitored: true, status: 'upcoming', available_from: '2999-05-20' })));
+		const ondownload = vi.fn();
+		renderWithClient(MovieActions, { id: 3, ondownload });
+
+		await fireEvent.click(await screen.findByRole('button', { name: 'Search anyway…' }));
+		expect(ondownload).toHaveBeenCalled();
+		expect(screen.getByText('Not out yet')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Get best release' })).not.toBeInTheDocument();
+	});
+
 	it('links to the download while one is running instead of offering another search', async () => {
 		const running = download({ movie_id: 3, progress: progress({ bytes_completed: 640 }) });
 		mockFetch(routes(movie({ monitored: true, status: 'downloading' }), undefined, [running]));

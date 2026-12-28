@@ -35,7 +35,7 @@ const routes = {
 			{
 				...movie(1, 'Harbor Watch', 'missing'),
 				tmdb_id: 800001,
-				seasons: [{ season: 1, episodes: 8, downloaded: 5, monitored: 8, aired: 7, complete: false }]
+				seasons: [{ season: 1, episodes: 8, downloaded: 5, monitored: 8, aired: 7, missing: 2, upcoming: 1, complete: false }]
 			}
 		]),
 	'GET /api/v1/queue': () =>
@@ -109,5 +109,6 @@ describe('LibraryGrid', () => {
 		});
 		renderWithClient(LibraryGrid, { view: all, onchange: vi.fn() });
 		expect(await screen.findByRole('link', { name: 'Browse movies' })).toHaveAttribute('href', '/movies');
+		expect(screen.getByRole('link', { name: 'Import existing files…' })).toHaveAttribute('href', '/library/import');
 	});
 });

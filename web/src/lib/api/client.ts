@@ -240,6 +240,12 @@ export const api = {
 		testVPN: (input?: T.VPNInput) => body(http().POST('/api/v1/settings/vpn/test', { body: input }))
 	},
 
+	diskImport: {
+		get: () => body(http().GET('/api/v1/disk-import')),
+		scan: (root_folder_id?: number) => body(http().POST('/api/v1/disk-import/scan', { body: { root_folder_id } })),
+		run: (input: T.DiskImportRequest) => body(http().POST('/api/v1/disk-import', { body: input }))
+	},
+
 	rootFolders: {
 		list: (media_type: T.MediaType) => body(http().GET('/api/v1/rootfolders', { params: { query: { media_type } } })),
 		add: (media_type: T.MediaType, path: string) =>

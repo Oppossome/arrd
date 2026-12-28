@@ -3,7 +3,7 @@
 	import { Badge, Button, Heading, ProgressBar, Spinner, Text, ToggleChip } from '#lib/components/atoms/index.js';
 	import { EmptyState, EpisodeCard, ErrorMessage, MonitorToggle, SeasonPicker } from '#lib/components/molecules/index.js';
 	import { stillURL } from '#lib/api/client.js';
-	import { episodeCode, formatDate } from '#lib/utils/format.js';
+	import { episodeCode, formatBytes, formatDate } from '#lib/utils/format.js';
 	import { DOWNLOADS } from '#lib/nav/links.js';
 	import { activeDownloads, activityTone, downloadPercent, activity } from '#lib/domain/downloads.js';
 	import { queries, useMutation } from '#lib/api/query.js';
@@ -223,6 +223,7 @@
 							{@const note = episodeNote(row)}
 							{#if note}<Badge tone={note.tone}>{note.label}</Badge>{/if}
 							{#if lib?.file_path}<Badge tone="success" plain>{lib.file_quality ?? 'Downloaded'}</Badge>{/if}
+							{#if lib?.file_size}<Text size="xs" tone="muted" as="span">{formatBytes(lib.file_size)}</Text>{/if}
 						{/snippet}
 						{#snippet actions()}
 							{@const code = episodeCode(season, row.number)}

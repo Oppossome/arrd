@@ -4,7 +4,7 @@
 	import { Badge, Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
 	import { ConfirmDialog, ErrorMessage, MonitorToggle } from '#lib/components/molecules/index.js';
 	import { DOWNLOADS, LIBRARY } from '#lib/nav/links.js';
-	import { timeAgo } from '#lib/utils/format.js';
+	import { formatBytes, timeAgo } from '#lib/utils/format.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import { itemDownloads, needsAttention } from '#lib/domain/downloads.js';
 	import { episodeTotals, seriesItem } from '#lib/domain/library.js';
@@ -48,6 +48,7 @@
 	<div class="stack">
 		<div class="status">
 			<Text size="sm" as="span">{total.have} of {total.aired} episodes</Text>
+			{#if s.size_on_disk > 0}<Text size="sm" tone="muted" as="span">{formatBytes(s.size_on_disk)}</Text>{/if}
 			{#if downloading > 0}<Badge tone="info">{downloading} downloading</Badge>{/if}
 			{#if missing > 0}<Badge tone="warning">{missing} missing</Badge>{/if}
 			{#if failed > 0}<Badge tone="danger">{failed} failed</Badge>{/if}

@@ -5,6 +5,7 @@ export { default as DiscoverActions } from './DiscoverActions.svelte';
 export { default as DiscoverFilterBar } from './DiscoverFilterBar.svelte';
 export { default as DiscoverListRow } from './DiscoverListRow.svelte';
 export { default as DiscoverResults } from './DiscoverResults.svelte';
+export { default as DiskImportPanel } from './DiskImportPanel.svelte';
 export { default as DownloadList } from './DownloadList.svelte';
 export { default as DownloadSettingsForm } from './DownloadSettingsForm.svelte';
 export { default as GeneralSettingsForm } from './GeneralSettingsForm.svelte';

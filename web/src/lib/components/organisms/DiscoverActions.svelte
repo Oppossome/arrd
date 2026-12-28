@@ -43,5 +43,5 @@
 			Get collection…
 		</Button>
 	{/if}
-	<AddTitleDialog {kind} {tmdbId} title={item.title} open={adding && !inLibrary} onclose={() => (adding = false)} />
+	<AddTitleDialog {kind} {tmdbId} title={item.title} availableFrom={movie.data?.available_from} open={adding && !inLibrary} onclose={() => (adding = false)} />
 {/if}

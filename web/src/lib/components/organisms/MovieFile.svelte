@@ -2,6 +2,8 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Heading, Text } from '#lib/components/atoms/index.js';
 	import { queries } from '#lib/api/query.js';
+	import { notOutYet } from '#lib/domain/library.js';
+	import { formatBytes, formatDate } from '#lib/utils/format.js';
 
 	/** A library movie's file, or why there is none. */
 	let { id }: { id: number } = $props();
@@ -16,9 +18,18 @@
 			<dl>
 				<dt>Quality</dt>
 				<dd>{m.file_quality ?? 'Unknown'}</dd>
+				{#if m.file_size !== undefined}
+					<dt>Size</dt>
+					<dd>{formatBytes(m.file_size)}</dd>
+				{/if}
 				<dt>Path</dt>
 				<dd class="path">{m.file_path}</dd>
 			</dl>
+		{:else if m.monitored && notOutYet(m)}
+			<Text size="sm" tone="muted">
+				Digital release expected {formatDate(m.available_from)}. arrd starts looking then, because copies that turn up earlier are
+				usually fake.
+			</Text>
 		{:else}
 			<Text size="sm" tone="muted">
 				{m.monitored

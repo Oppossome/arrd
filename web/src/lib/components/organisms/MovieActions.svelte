@@ -6,6 +6,7 @@
 	import { DOWNLOADS, LIBRARY } from '#lib/nav/links.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import { activeDownloads, activity, downloadPercent, needsAttention } from '#lib/domain/downloads.js';
+	import { notOutYet } from '#lib/domain/library.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 
@@ -55,17 +56,18 @@
 			{:else if m.status === 'unmonitored'}
 				<Badge>Not monitored</Badge>
 			{/if}
+			{#if notOutYet(m)}<Badge>Not out yet</Badge>{/if}
 		</div>
 		<div class="actions">
 			{#if active}
 				<Button variant="primary" href={DOWNLOADS}>View download</Button>
-			{:else if !m.file_path && !failed}
+			{:else if !m.file_path && !failed && !notOutYet(m)}
 				<Button variant="primary" loading={search.isPending} onclick={() => autoSearch(m.tmdb_id)}>
 					<Icon name="download" />Get best release
 				</Button>
 			{/if}
 			<Button onclick={() => ondownload({ title: m.title, target: { kind: 'movie', tmdb_id: m.tmdb_id } })}>
-				{m.file_path ? 'Replace file…' : 'Choose release…'}
+				{m.file_path ? 'Replace file…' : notOutYet(m) ? 'Search anyway…' : 'Choose release…'}
 			</Button>
 			{#if collection}
 				<Button

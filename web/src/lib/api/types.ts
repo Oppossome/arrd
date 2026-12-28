@@ -69,6 +69,13 @@ export type NetworkSettings = Schemas['NetworkSettings'];
 export type NetworkSettingsInput = Schemas['NetworkSettingsInput'];
 export type RootFolder = Schemas['RootFolder'];
 
+/** Movies and shows found on disk, and adding them to the library. */
+export type DiskImport = Schemas['DiskImport'];
+export type DiskImportItem = Schemas['DiskImportItem'];
+export type DiskImportMatch = Schemas['DiskImportMatch'];
+export type DiskImportProblem = Schemas['DiskImportProblem'];
+export type DiskImportRequest = Schemas['DiskImportRequest'];
+
 export type SearchCap = Schemas['SearchCap'];
 export type Indexer = Schemas['Indexer'];
 export type IndexerInput = Schemas['IndexerInput'];

@@ -15,7 +15,7 @@
 		type LibraryItem,
 		type LibraryView
 	} from '#lib/domain/library.js';
-	import { browseHref, libraryHref, type MediaKind } from '#lib/nav/links.js';
+	import { browseHref, importHref, libraryHref, type MediaKind } from '#lib/nav/links.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 
 	interface Props {
@@ -84,11 +84,12 @@
 {:else if error}
 	<ErrorMessage {error} />
 {:else if items.length === 0}
-	<EmptyState message="Your library is empty. Add a movie or show and arrd finds, downloads and files it for you.">
+	<EmptyState message="Your library is empty. Add a movie or show and arrd finds, downloads and files it for you, or start with the files you already have.">
 		{#snippet action()}
 			<div class="actions">
 				<Button variant="primary" href={browseHref('movies')}>Browse movies</Button>
 				<Button variant="primary" href={browseHref('series')}>Browse shows</Button>
+				<Button href={importHref()}>Import existing files…</Button>
 			</div>
 		{/snippet}
 	</EmptyState>
@@ -186,7 +187,8 @@
 	}
 	.find {
 		display: flex;
-		flex: 0 1 25rem;
+		flex: 1 1 20rem;
+		max-width: 25rem;
 		gap: var(--space-3);
 	}
 	.find > :global(:first-child) {
@@ -199,6 +201,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		margin-right: auto;
 	}
 	.filters > :global(*) {
 		flex-shrink: 0;
@@ -223,7 +226,8 @@
 			flex-flow: column nowrap;
 		}
 		.find {
-			flex-basis: auto;
+			flex: none;
+			max-width: none;
 		}
 	}
 	@media (max-width: 48rem) {

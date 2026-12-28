@@ -25,6 +25,9 @@ export function formatDate(iso?: string): string {
 	return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Today as YYYY-MM-DD in UTC, the form and zone of the API's dates. */
+export const today = (now: Date = new Date()) => now.toISOString().slice(0, 10);
+
 /** "3 hours ago" style relative time. */
 export function timeAgo(iso: string | undefined, now: Date = new Date()): string {
 	if (!iso) return 'never';

@@ -13,6 +13,7 @@ export { default as FacetMenu } from './FacetMenu.svelte';
 export { default as FacetSearchBar, type FacetItem } from './FacetSearchBar.svelte';
 export { default as FailedDownload } from './FailedDownload.svelte';
 export { default as FormField } from './FormField.svelte';
+export { default as FoundTitle } from './FoundTitle.svelte';
 export { default as IndexerForm } from './IndexerForm.svelte';
 export { default as MediaHero } from './MediaHero.svelte';
 export { default as MediaServerForm } from './MediaServerForm.svelte';

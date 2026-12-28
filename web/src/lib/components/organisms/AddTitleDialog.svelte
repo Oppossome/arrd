@@ -6,15 +6,18 @@
 	import type { MediaKind } from '#lib/nav/links.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import type { MonitorMode } from '#lib/api/types.js';
+	import { formatDate, today } from '#lib/utils/format.js';
 
 	interface Props {
 		kind: MediaKind;
 		tmdbId: number;
 		title: string;
+		/** The day (YYYY-MM-DD) a movie can be watched at home, if known. */
+		availableFrom?: string;
 		open: boolean;
 		onclose: () => void;
 	}
-	let { kind, tmdbId, title, open, onclose }: Props = $props();
+	let { kind, tmdbId, title, availableFrom = '', open, onclose }: Props = $props();
 
 	const folders = createQuery(() => ({ ...queries.rootFolders(kind === 'movies' ? 'movie' : 'tv'), enabled: open }));
 	let picked = $state<number>();
@@ -22,6 +25,7 @@
 	const folder = $derived(picked ?? (folders.data?.find((f) => f.is_default) ?? folders.data?.[0])?.id);
 	let monitor = $state<MonitorMode>('all');
 	let search = $state(true);
+	const notOut = $derived(kind === 'movies' && availableFrom > today());
 
 	const addMovie = useMutation('addMovie');
 	const addSeries = useMutation('addSeries');
@@ -68,7 +72,14 @@
 			{/snippet}
 		</FormField>
 	{/if}
-	<Checkbox bind:checked={search} label="Search for it now" />
-	<Text size="sm" tone="muted">arrd keeps checking your indexers for anything that’s missing until you turn monitoring off.</Text>
+	{#if notOut}
+		<Text size="sm" tone="muted">
+			It isn’t out yet. arrd starts looking on {formatDate(availableFrom)}, because copies that turn up before the digital release are usually
+			fake.
+		</Text>
+	{:else}
+		<Checkbox bind:checked={search} label="Search for it now" />
+		<Text size="sm" tone="muted">arrd keeps checking your indexers for anything that’s missing until you turn monitoring off.</Text>
+	{/if}
 	{#if error}<ErrorMessage {error} />{/if}
 </ConfirmDialog>
