@@ -1,45 +1,28 @@
 # arrd
 
-arrd is a self-hosted media manager for movies and TV. It runs as one program: it finds releases on the indexers you configure, downloads them with a built-in torrent engine, and imports them into your library folders. A web UI handles setup and day-to-day use.
+A self-hosted media manager for movies and TV, in one program. arrd finds releases on the indexers you configure, downloads them with a built-in torrent engine, and imports them into your library folders.
+
+![The library page, with active downloads above a grid of movie posters](docs/screenshots/library.png)
+
+| Discover | Shows | Releases |
+| --- | --- | --- |
+| [![Movie recommendations and trending titles](docs/screenshots/discover.png)](docs/screenshots/discover.png) | [![A show with its seasons and episodes](docs/screenshots/show.png)](docs/screenshots/show.png) | [![Search results for a movie, with rejected releases marked](docs/screenshots/releases.png)](docs/screenshots/releases.png) |
+
+<sub>The titles, artwork and releases shown are made up.</sub>
 
 ## Features
 
-- **Movies and TV.** Add titles from TMDB, browse and discover new ones, and track which movies and episodes are still missing.
-- **Searching.** Search manually, sync RSS feeds, and search periodically for anything still missing.
-- **Built-in downloads.** The torrent engine is built in, so no separate download client is needed. Downloads can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
-- **Importing.** Finished downloads are renamed into your library folders by hardlink, copy or move, and keep seeding.
-- **Media servers.** Plex and Jellyfin can be told to rescan their libraries after an import.
-- **One binary.** The web UI is embedded. The UI can optionally be served on your LAN as `arrd.local`.
+- **Discover and track.** Browse and add titles from TMDB, and see which movies and episodes are still missing.
+- **Search automatically or by hand.** arrd syncs RSS feeds and searches regularly for what's missing. You can also pick a release yourself, or add your own magnet link or `.torrent` file.
+- **Download without a separate client.** Torrent traffic can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
+- **Recover from bad releases.** When a release arrd picked stalls for 6 hours or contains no usable video, arrd tries the next best one.
+- **Import and keep seeding.** Files are renamed into your library by hardlink, copy or move. Plex and Jellyfin can be told to rescan.
 
-## Getting started
+## Quick start
 
-You need Go and Node.js 22.
+### Docker
 
-```sh
-make run
-```
-
-This builds the web UI and starts arrd on <http://127.0.0.1:8484>. On first start, arrd logs a setup link containing a one-time **setup token**. Open the link, or open the web UI and enter the token, to start onboarding, where you set an admin password, your library folders, TMDB access, a VPN (optional) and indexers.
-
-There is no config file. Everything else is configured in the web UI. Only these startup options exist:
-
-| Flag               | Environment variable   | Default                                         |
-| ------------------ | ---------------------- | ----------------------------------------------- |
-| `-data-dir`        | `ARRD_DATA_DIR`        | `$XDG_DATA_HOME/arrd`, or `~/.local/share/arrd` |
-| `-listen`          | `ARRD_LISTEN`          | `127.0.0.1:8484`                                |
-| `-definitions-dir` | `ARRD_DEFINITIONS_DIR` | `DATA-DIR/definitions`                          |
-| `-log-level`       | `ARRD_LOG_LEVEL`       | `info`                                          |
-
-To build the binary without running it:
-
-```sh
-cd web && npm ci && npm run build && cd ..
-go build ./cmd/arrd
-```
-
-## Docker
-
-Each release is published as `ghcr.io/oppossome/arrd` for amd64 and arm64. This `compose.yaml` runs it and lets [Watchtower](https://github.com/nicholas-fedor/watchtower) install new releases:
+Save this as `compose.yaml`:
 
 ```yaml
 services:
@@ -51,10 +34,72 @@ services:
     volumes:
       - ./data:/data # database and settings: back this up
       - /srv/media:/media # downloads and library together
-    labels:
-      com.centurylinklabs.watchtower.enable: "true"
     stop_grace_period: 30s
     restart: unless-stopped
+```
+
+1. Run `mkdir data`, so that the folder belongs to you and not to root.
+2. Run `docker compose up -d`, then `docker compose logs arrd` to find the setup link.
+3. Open the link. On another machine, replace `127.0.0.1` in it with the server's address.
+4. Choose download and library folders under `/media`. Files are only hardlinked, rather than copied, within one mounted folder.
+
+With rootless Docker, use `user: "0:0"`: your own user is root inside the container.
+
+### Binary
+
+Download the Linux build (amd64 or arm64) from [Releases](https://github.com/Oppossome/arrd/releases), unpack it and run `./arrd`. Open the setup link that it logs.
+
+### From source
+
+You need Go and Node.js 22.
+
+```sh
+make run
+```
+
+This builds the web UI and starts arrd on <http://127.0.0.1:8484>. Open the setup link that it logs.
+
+To build the binary without running it:
+
+```sh
+cd web && npm ci && npm run build && cd ..
+go build ./cmd/arrd
+```
+
+## Configuration
+
+The setup link contains a one-time token. It leads you through setting an admin password, library folders, TMDB access, an optional VPN and indexers. Everything else is configured in the web UI, which can also be served on your LAN as `arrd.local`.
+
+There is no config file, only these startup options:
+
+| Flag               | Environment variable   | Default                                         |
+| ------------------ | ---------------------- | ----------------------------------------------- |
+| `-data-dir`        | `ARRD_DATA_DIR`        | `$XDG_DATA_HOME/arrd`, or `~/.local/share/arrd` |
+| `-listen`          | `ARRD_LISTEN`          | `127.0.0.1:8484`                                |
+| `-definitions-dir` | `ARRD_DEFINITIONS_DIR` | `DATA-DIR/definitions`                          |
+| `-log-level`       | `ARRD_LOG_LEVEL`       | `info`                                          |
+
+## Updating
+
+| Image tag | What you get                           |
+| --------- | -------------------------------------- |
+| `:latest` | The newest release                     |
+| `:1.2`    | Only fixes for that version            |
+| `:edge`   | The current state of the `main` branch |
+
+An update may upgrade the database, which older versions cannot undo. Back up the data folder first.
+
+<details>
+<summary>Update automatically with Watchtower</summary>
+
+Add the label to the `arrd` service, and add [Watchtower](https://github.com/nicholas-fedor/watchtower) next to it:
+
+```yaml
+services:
+  arrd:
+    # ...as above, plus:
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
 
   watchtower:
     image: ghcr.io/nicholas-fedor/watchtower:latest
@@ -68,13 +113,9 @@ services:
     restart: unless-stopped
 ```
 
-1. Create the folders first (`mkdir data`), so that they belong to you and not to root.
-2. Run `docker compose up -d`, then `docker compose logs arrd` to find the setup link. Replace `127.0.0.1` in it with the server's address if you are on another machine.
-3. During setup, choose download and library folders under `/media`. Files are only hardlinked, rather than copied, within one mounted folder.
+With rootless Docker, mount `$XDG_RUNTIME_DIR/docker.sock` as `/var/run/docker.sock` instead.
 
-With rootless Docker, your own user is root inside containers: use `user: "0:0"`, and mount `$XDG_RUNTIME_DIR/docker.sock` as Watchtower's `/var/run/docker.sock`.
-
-`:latest` is the newest release, `:1.2` stays on that version's fixes, and `:edge` is the current state of `main`. An update may upgrade the database, which older versions cannot undo.
+</details>
 
 ## Development
 
