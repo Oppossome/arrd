@@ -51,6 +51,7 @@ export function posterCardProps(kind: MediaKind, item: T.LookupMovie | T.LookupS
 		title: item.title,
 		year: item.year,
 		posterSrc: posterURL(item.poster_path, 'w342'),
-		subtitle: item.library_id ? 'In library' : undefined
+		subtitle: item.library_id ? 'In library' : undefined,
+		inLibrary: !!item.library_id
 	};
 }

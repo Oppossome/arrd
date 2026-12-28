@@ -44,8 +44,8 @@
 <style>
 	.row {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
-		min-width: 0;
 	}
 	.head {
 		display: flex;
@@ -57,16 +57,30 @@
 		display: flex;
 		gap: var(--space-1);
 	}
+	/* Touch screens swipe. */
+	@media (hover: none) {
+		.nav {
+			display: none;
+		}
+	}
 	.track {
 		display: grid;
 		grid-auto-flow: column;
-		grid-auto-columns: 9.5rem;
+		grid-auto-columns: max(var(--poster-min), 7.5rem);
 		gap: var(--space-4);
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
 		scroll-snap-type: x mandatory;
 		scrollbar-width: thin;
-		padding-bottom: var(--space-2);
+		scrollbar-color: var(--color-surface-hover) transparent;
+		/* Keeps focus rings inside the scroll box. */
+		margin: -4px;
+		padding: 4px 4px var(--space-2);
+		scroll-padding-inline: 4px;
+	}
+	/* Snapping would cut a focused poster off again. */
+	.track:has(:global(:focus-visible)) {
+		scroll-snap-type: none;
 	}
 	.track > :global(*) {
 		scroll-snap-align: start;

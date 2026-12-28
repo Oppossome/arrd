@@ -100,7 +100,7 @@
 <style>
 	dialog {
 		padding: 0;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-hairline);
 		border-radius: var(--radius-lg);
 		background: var(--color-surface);
 		color: var(--color-text);

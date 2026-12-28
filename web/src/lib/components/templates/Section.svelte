@@ -21,7 +21,8 @@
 <style>
 	.section {
 		display: grid;
-		gap: var(--space-3);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-4);
 	}
 	.head {
 		display: grid;

@@ -29,12 +29,21 @@
 	.icon-btn {
 		display: inline-grid;
 		place-items: center;
-		padding: var(--space-2);
-		border: 1px solid transparent;
+		flex-shrink: 0;
+		width: var(--control-height);
+		height: var(--control-height);
+		padding: 0;
+		border: 0;
 		border-radius: var(--radius-md);
 		background: transparent;
 		color: var(--color-text-muted);
 		cursor: pointer;
+		transition:
+			background var(--transition-fast),
+			color var(--transition-fast);
+	}
+	.icon-btn[aria-pressed='true'] :global(svg) {
+		fill: currentColor;
 	}
 	.icon-btn:hover:not(:disabled) {
 		color: var(--color-text);

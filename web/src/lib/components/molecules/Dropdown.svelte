@@ -108,13 +108,14 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-pill);
-		background: var(--color-surface);
+		min-height: var(--control-height);
+		padding: 0 var(--space-2) 0 var(--space-3);
+		border: 1px solid transparent;
+		border-radius: var(--radius-md);
+		background: var(--color-surface-raised);
 		color: var(--color-text-muted);
 		font: inherit;
-		font-size: var(--text-xs);
+		font-size: var(--text-sm);
 		white-space: nowrap;
 		cursor: pointer;
 		transition:
@@ -124,12 +125,12 @@
 	}
 	.trigger:hover,
 	.trigger[aria-expanded='true'] {
-		background: var(--color-surface-raised);
+		background: var(--color-surface-hover);
 		color: var(--color-text);
 	}
 	.active {
-		border-color: var(--color-accent);
-		background: var(--color-surface-raised);
+		border-color: var(--color-control-border);
+		background: var(--color-accent-tint);
 		color: var(--color-text);
 	}
 	.chevron {
@@ -149,11 +150,11 @@
 		margin: 0;
 		padding: 0;
 		overflow: hidden;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-hairline);
 		border-radius: var(--radius-md);
 		background: var(--color-surface-raised);
 		color: var(--color-text);
 		font-size: var(--text-sm);
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+		box-shadow: var(--shadow-raised);
 	}
 </style>

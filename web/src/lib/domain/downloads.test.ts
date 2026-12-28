@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { activeDownloads, downloadContents, itemDownloads } from './downloads';
+import {
+	activeDownloads,
+	activity,
+	downloadContents,
+	downloadName,
+	itemDownloads,
+	needsAttention,
+	pastDownloads,
+	retryTarget
+} from './downloads';
 import type { Download, Progress } from '../api/types';
 
 let nextId = 1;
@@ -42,7 +51,7 @@ describe('itemDownloads', () => {
 			dl({ series_id: 7, status: 'completed', size: 1000 }),
 			dl({ series_id: 7, status: 'imported', progress: progress(500, 500) })
 		]);
-		expect(series.get(7)).toEqual({ kind: 'active', percent: 62.5, paused: false, importing: false });
+		expect(series.get(7)).toEqual({ kind: 'active', percent: 62.5, paused: false, importing: false, episodes: 0 });
 	});
 
 	it('is paused only when every running download is', () => {
@@ -73,7 +82,61 @@ describe('itemDownloads', () => {
 			dl({ movie_id: 1, status: 'failed', added_at: '2026-11-22T00:00:00Z' }),
 			dl({ movie_id: 1, status: 'completed', added_at: '2026-11-21T00:00:00Z' })
 		]);
-		expect(movies.get(1)).toEqual({ kind: 'active', percent: 100, paused: false, importing: true });
+		expect(movies.get(1)).toEqual({ kind: 'active', percent: 100, paused: false, importing: true, episodes: 0 });
+	});
+});
+
+describe('needsAttention', () => {
+	it('keeps failures nothing newer was downloaded for, per episode', () => {
+		const replaced = dl({ series_id: 7, episodes: ['S01E01'], status: 'failed', added_at: '2026-11-19T00:00:00Z' });
+		const newer = dl({ series_id: 7, episodes: ['S01E01', 'S01E02'], status: 'imported' });
+		const open = dl({ series_id: 7, episodes: ['S01E03'], status: 'failed', added_at: '2026-11-18T00:00:00Z' });
+		const otherShow = dl({ series_id: 8, episodes: ['S01E01'], status: 'failed', added_at: '2026-11-17T00:00:00Z' });
+		const unmatched = dl({ status: 'failed' });
+		const rows = [replaced, newer, open, otherShow, unmatched];
+
+		expect(needsAttention(rows)).toEqual([open, otherShow]);
+		// Everything else that is over is history.
+		expect(new Set(pastDownloads(rows))).toEqual(new Set([replaced, newer, unmatched]));
+	});
+});
+
+describe('retryTarget', () => {
+	it('searches for what the failed download held', () => {
+		expect(retryTarget(dl({ movie_id: 1 }), 900001)).toEqual({ kind: 'movie', tmdb_id: 900001 });
+		expect(retryTarget(dl({ series_id: 7, episodes: ['S02E05'] }), 800007)).toEqual({
+			kind: 'episode',
+			tmdb_id: 800007,
+			season: 2,
+			episode: 5
+		});
+		expect(retryTarget(dl({ series_id: 7, episodes: ['S02E05', 'S02E06'] }), 800007)).toEqual({
+			kind: 'season',
+			tmdb_id: 800007,
+			season: 2
+		});
+	});
+	it('gives up when no single search covers it', () => {
+		expect(retryTarget(dl({ movie_id: 1, movies: ['Skyfarer (2011)', 'Skyfarer: Ascent (2013)'] }), 900001)).toBeUndefined();
+		expect(retryTarget(dl({ series_id: 7, episodes: ['S01E08', 'S02E01'] }), 800007)).toBeUndefined();
+		expect(retryTarget(dl({ series_id: 7 }), 800007)).toBeUndefined();
+	});
+});
+
+describe('activity', () => {
+	it('says what a running download is doing', () => {
+		expect(activity(dl({ status: 'completed' }))).toBe('Importing');
+		expect(activity(dl({ paused: true, progress: progress(1, 2) }))).toBe('Paused');
+		expect(activity(dl({}))).toBe('Not running');
+		expect(activity(dl({ progress: { ...progress(0, 0), have_info: false } }))).toBe('Fetching metadata…');
+		expect(activity(dl({ progress: { ...progress(1, 2), download_rate: 2048, eta_seconds: 65 } }))).toBe('2.0 KiB/s · 1m 05s left');
+	});
+});
+
+describe('downloadName', () => {
+	it('adds the episodes to the title, and falls back to the release', () => {
+		expect(downloadName(dl({ title: 'Harbor Watch', episodes: ['S01E02'] }))).toBe('Harbor Watch S01E02');
+		expect(downloadName(dl({}))).toBe('Some.Release.1080p-GRP');
 	});
 });
 

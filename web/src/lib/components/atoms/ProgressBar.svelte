@@ -3,7 +3,7 @@
 		/** 0–100 */
 		value: number;
 		label: string;
-		tone?: 'info' | 'success' | 'danger';
+		tone?: 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 	}
 	let { value, label, tone = 'info' }: Props = $props();
 	const clamped = $derived(Math.max(0, Math.min(100, value)));
@@ -15,13 +15,14 @@
 
 <style>
 	.track {
-		height: 0.4rem;
+		height: 3px;
 		border-radius: var(--radius-pill);
-		background: var(--color-surface-raised);
+		background: var(--color-track);
 		overflow: hidden;
 	}
 	.fill {
 		height: 100%;
+		border-radius: inherit;
 		transition: width var(--transition-fast);
 	}
 	.info {
@@ -29,6 +30,12 @@
 	}
 	.success {
 		background: var(--color-success);
+	}
+	.warning {
+		background: var(--color-warning);
+	}
+	.neutral {
+		background: var(--color-text-muted);
 	}
 	.danger {
 		background: var(--color-danger);

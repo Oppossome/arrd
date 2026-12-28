@@ -63,12 +63,12 @@
 <style>
 	dialog {
 		padding: 0;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-hairline);
 		border-radius: var(--radius-lg);
 		background: var(--color-surface);
 		color: var(--color-text);
 		box-shadow: var(--shadow-raised);
-		width: min(64rem, 94vw);
+		width: min(60rem, 94vw);
 		max-height: 88vh;
 	}
 	dialog::backdrop {

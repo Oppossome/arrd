@@ -23,14 +23,14 @@
 			{#if coverage}<Badge tone="info">{coverage}</Badge>{/if}
 		</div>
 		<div class="meta">
-			<Badge tone={r.accepted ? 'success' : 'neutral'}>{r.quality}</Badge>
+			<Badge plain tone={r.accepted ? 'success' : 'neutral'}>{r.quality}</Badge>
 			<span>{formatBytes(r.size)}</span>
 			<span title="Seeders / peers">↑{r.seeders} <span class="peers">/ {r.peers}</span></span>
 			<span>{r.indexer}</span>
 			<span>{timeAgo(r.publish_date)}</span>
 		</div>
 		{#if !r.accepted && why}
-			<p class="why" title={why}><Text size="xs" tone="danger" as="span">{why}</Text></p>
+			<p class="why" title={why}><Text size="xs" as="span">{why}</Text></p>
 		{/if}
 	</div>
 	<div class="action">
@@ -46,8 +46,11 @@
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: var(--space-4);
-		padding: var(--space-3) var(--space-2);
+		padding: var(--space-3) 0;
 		border-bottom: 1px solid var(--color-border);
+	}
+	.row:last-child {
+		border-bottom: 0;
 	}
 	.main {
 		display: grid;
@@ -82,12 +85,8 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.rejected .title,
-	.rejected .meta {
-		opacity: 0.65;
-	}
-	.rejected:hover .title,
-	.rejected:hover .meta {
-		opacity: 1;
+	/* A rejected release isn't an error, just not a good pick. */
+	.rejected .title {
+		color: var(--color-text-muted);
 	}
 </style>

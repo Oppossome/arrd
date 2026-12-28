@@ -61,7 +61,7 @@
 		cursor: pointer;
 	}
 	label:hover {
-		background: var(--color-surface);
+		background: var(--color-surface-hover);
 	}
 	input {
 		margin: 0;

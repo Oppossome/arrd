@@ -28,7 +28,7 @@
 		display: grid;
 		/* minmax(0, …) lets wide rows like tabs scroll instead of stretching the page. */
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-5);
+		gap: var(--space-6);
 	}
 	.header {
 		display: flex;
@@ -56,6 +56,6 @@
 		text-decoration: none;
 	}
 	.action:hover {
-		background: var(--color-accent);
+		background: var(--color-accent-hover);
 	}
 </style>

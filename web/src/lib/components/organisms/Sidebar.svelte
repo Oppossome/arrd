@@ -1,149 +1,178 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Icon, type IconName } from '#lib/components/atoms/index.js';
-	import { HOME, LIBRARY } from '#lib/nav/links.js';
-	import { queries, useMutation } from '#lib/api/query.js';
-	import ThroughputWidget from './ThroughputWidget.svelte';
+	import { activeDownloads, needsAttention } from '#lib/domain/downloads.js';
+	import { DOWNLOADS, HOME, LIBRARY } from '#lib/nav/links.js';
+	import { queries } from '#lib/api/query.js';
+	import ConnectionStatus from './ConnectionStatus.svelte';
+	import LogoutButton from './LogoutButton.svelte';
 
 	const links: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/movies', label: 'Movies', icon: 'film' },
 		{ href: '/shows', label: 'Shows', icon: 'tv' },
 		{ href: LIBRARY, label: 'Library', icon: 'folder' },
+		{ href: DOWNLOADS, label: 'Downloads', icon: 'download' },
 		{ href: '/settings', label: 'Settings', icon: 'settings' }
 	];
-	const logout = useMutation('logout');
-	// Shared with ThroughputWidget: one request for both.
-	const throughput = createQuery(() => queries.throughput());
-	const activeCount = $derived(throughput.data?.active ?? 0);
-	const active = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	const queue = createQuery(() => queries.queue());
+	const active = $derived(activeDownloads(queue.data ?? []).length);
+	const failed = $derived(needsAttention(queue.data ?? []).length);
+	const downloadsLabel = $derived(
+		['Downloads', active > 0 && `${active} active`, failed > 0 && `${failed} failed`].filter(Boolean).join(', ')
+	);
+	const current = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 </script>
 
-<nav class="nav" aria-label="Main">
+<div class="sidebar">
 	<a class="brand" href={HOME}>arrd</a>
-	<div class="scroller">
-		<ul>
-			{#each links as link (link.href)}
-				<li>
-					<a href={link.href} class:active={active(link.href)} aria-current={active(link.href) ? 'page' : undefined}>
-						<Icon name={link.icon} />
-						{link.label}
-						{#if link.href === LIBRARY && activeCount > 0}
-							<span class="count" aria-label="{activeCount} downloading">{activeCount}</span>
-						{/if}
-					</a>
-				</li>
-			{/each}
-		</ul>
-		<div class="footer">
-			<div class="throughput"><ThroughputWidget /></div>
-			<button class="logout" type="button" onclick={() => logout.mutate(undefined, { onSuccess: () => void goto('/login') })}>
-				<Icon name="logout" /> Log out
-			</button>
-		</div>
+	<nav aria-label="Main">
+		{#each links as link (link.href)}
+			<a
+				href={link.href}
+				aria-current={current(link.href) ? 'page' : undefined}
+				aria-label={link.href === DOWNLOADS ? downloadsLabel : undefined}
+			>
+				<Icon name={link.icon} />
+				<span>{link.label}</span>
+				{#if link.href === DOWNLOADS && active + failed > 0}
+					<span class="counts" aria-hidden="true">
+						{#if failed > 0}<span class="count failed"><Icon name="alert" size={11} />{failed}</span>{/if}
+						{#if active > 0}<span class="count">{active}</span>{/if}
+					</span>
+				{/if}
+			</a>
+		{/each}
+	</nav>
+	<div class="footer">
+		<ConnectionStatus />
+		<div class="logout"><LogoutButton quiet /></div>
 	</div>
-</nav>
+</div>
 
 <style>
-	.nav {
+	.sidebar {
 		position: sticky;
 		top: 0;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
-		padding: var(--space-5) var(--space-3);
 		height: 100vh;
+		padding: var(--space-5) var(--space-3);
+		overflow-y: auto;
 	}
 	.brand {
 		padding: 0 var(--space-3);
 		color: var(--color-text);
 		font-size: var(--text-xl);
 		font-weight: var(--weight-bold);
+		letter-spacing: -0.045em;
 		text-decoration: none;
 	}
-	ul {
+	nav {
 		display: grid;
-		gap: var(--space-1);
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
 	}
-	a:not(.brand),
-	.logout {
+	nav a {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-2) var(--space-3);
 		border-radius: var(--radius-md);
 		color: var(--color-text-muted);
-		text-decoration: none;
 		font-size: var(--text-sm);
+		text-decoration: none;
+		transition:
+			background var(--transition-fast),
+			color var(--transition-fast);
 	}
-	a:not(.brand):hover,
-	.logout:hover {
+	nav a:hover {
+		background: var(--color-surface);
 		color: var(--color-text);
-		background: var(--color-surface-raised);
 	}
-	a.active {
+	nav a[aria-current] {
+		background: var(--color-surface-raised);
 		color: var(--color-text);
-		background: var(--color-surface-raised);
+		font-weight: var(--weight-bold);
 	}
-	/* Only a box on mobile, where links and logout share one scroll strip. */
-	.scroller {
-		display: contents;
+	.counts {
+		display: flex;
+		gap: var(--space-2);
+		margin-left: auto;
+	}
+	.count {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		color: var(--color-text-muted);
+		font-size: var(--text-xs);
+		font-weight: var(--weight-medium);
+		font-variant-numeric: tabular-nums;
+	}
+	.count.failed {
+		color: var(--color-danger);
 	}
 	.footer {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-1);
 		margin-top: auto;
+		padding: 0 var(--space-3);
 	}
-	.count {
-		margin-left: auto;
-		padding: 0 var(--space-2);
-		border-radius: var(--radius-pill);
-		background: var(--color-accent);
-		color: var(--color-on-accent);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-bold);
-	}
+	/* Lines the button's icon up with the rows above it. */
 	.logout {
-		border: 0;
-		background: transparent;
-		font: inherit;
-		font-size: var(--text-sm);
-		cursor: pointer;
+		margin: var(--space-1) calc(-1 * var(--space-4));
 	}
+
+	/* Phones and small tablets: a tab bar. Its settings page has Log out. */
 	@media (max-width: 48rem) {
-		.nav {
+		.sidebar {
 			position: static;
 			height: auto;
-			flex-direction: row;
-			align-items: center;
-			gap: var(--space-2);
-			padding: var(--space-3);
+			padding: 0 var(--space-1) env(safe-area-inset-bottom);
+			overflow: visible;
 		}
-		.scroller {
-			display: flex;
-			flex: 1;
-			min-width: 0;
-			align-items: center;
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
-		ul {
-			display: flex;
-		}
-		ul a,
-		.logout {
-			white-space: nowrap;
-		}
+		.brand,
 		.footer {
+			display: none;
+		}
+		nav {
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+			gap: 0;
+		}
+		nav a {
+			position: relative;
+			flex-direction: column;
+			gap: 2px;
+			padding: var(--space-2) 0;
+			border-radius: 0;
+			font-size: var(--text-2xs);
+		}
+		nav a:focus-visible {
+			outline-offset: -2px;
+		}
+		nav a[aria-current] {
+			background: linear-gradient(var(--color-text) 0 0) top center / 1.5rem 2px no-repeat;
+		}
+		.counts {
+			position: absolute;
+			top: var(--space-1);
+			left: calc(50% + 0.5rem);
 			margin: 0;
 		}
-		/* The Library badge already signals activity; the full widget doesn't fit a top bar. */
-		.throughput {
+		.count {
+			padding: 0 5px;
+			line-height: 1.5;
+		}
+		/* Room for one badge: failures first, else what's active. */
+		.count > :global(svg),
+		.count.failed + .count {
 			display: none;
+		}
+		.count.failed {
+			border-radius: var(--radius-pill);
+			background: var(--color-danger);
+			color: var(--color-bg);
 		}
 	}
 </style>

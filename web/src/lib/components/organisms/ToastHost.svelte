@@ -10,13 +10,20 @@
 </div>
 
 <style>
+	/* Bottom left of the page: row actions sit on the right. */
 	.toasts {
 		position: fixed;
-		right: var(--space-4);
-		bottom: var(--space-4);
+		bottom: calc(var(--tab-bar) + var(--space-5));
+		left: calc(var(--sidebar-width) + var(--space-5));
 		z-index: 10;
 		display: grid;
 		gap: var(--space-2);
-		width: min(24rem, calc(100vw - 2 * var(--space-4)));
+		width: min(26rem, calc(100vw - 2 * var(--space-4)));
+	}
+	@media (max-width: 48rem) {
+		.toasts {
+			bottom: calc(var(--tab-bar) + var(--space-2));
+			left: var(--space-4);
+		}
 	}
 </style>

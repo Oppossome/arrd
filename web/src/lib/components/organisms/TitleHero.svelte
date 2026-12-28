@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { Heading, Skeleton, Text } from '#lib/components/atoms/index.js';
-	import { CastRow, ErrorMessage, MediaHero } from '#lib/components/molecules/index.js';
-	import { backdropURL, profileURL } from '#lib/api/client.js';
+	import { Skeleton, Text } from '#lib/components/atoms/index.js';
+	import { ErrorMessage, MediaHero } from '#lib/components/molecules/index.js';
+	import { backdropURL } from '#lib/api/client.js';
 	import { queries } from '#lib/api/query.js';
 	import type { MediaExtras } from '#lib/api/types.js';
 
@@ -55,22 +55,13 @@
 		networks={extras?.networks}
 		{actions}
 	/>
-	{#if extras && extras.cast.length > 0}
-		<section class="cast" aria-label="Cast">
-			<Heading level={2}>Cast</Heading>
-			<CastRow
-				cast={extras.cast.map((c) => ({ name: c.name, character: c.character, photoSrc: profileURL(c.profile_path) }))}
-			/>
-		</section>
-	{:else if tmdb.isError}
-		<div class="cast"><Text size="xs" tone="muted">TMDB details are unavailable right now.</Text></div>
+	{#if tmdb.isError}
+		<div class="note"><Text size="xs" tone="muted">TMDB details are unavailable right now.</Text></div>
 	{/if}
 {/if}
 
 <style>
-	.cast {
-		display: grid;
-		gap: var(--space-3);
-		padding: var(--space-5) var(--space-5) 0;
+	.note {
+		padding: var(--space-4) var(--gutter) 0;
 	}
 </style>

@@ -10,6 +10,9 @@ export const HOME = '/movies';
 /** Everything in the library (downloaded or monitored). */
 export const LIBRARY = '/library';
 
+/** Everything being downloaded, and what became of past downloads. */
+export const DOWNLOADS = '/downloads';
+
 const segment = (kind: MediaKind) => (kind === 'movies' ? 'movies' : 'shows');
 
 /** The discover page of a TMDB title: its torrents. */

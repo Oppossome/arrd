@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { Badge, Button, Heading, Icon, Spinner, Text } from '#lib/components/atoms/index.js';
-	import { EmptyState, EpisodeCard, ErrorMessage, MonitorToggle, Tabs } from '#lib/components/molecules/index.js';
+	import { Badge, Button, Heading, ProgressBar, Spinner, Text, ToggleChip } from '#lib/components/atoms/index.js';
+	import { EmptyState, EpisodeCard, ErrorMessage, MonitorToggle, SeasonPicker } from '#lib/components/molecules/index.js';
 	import { stillURL } from '#lib/api/client.js';
-	import { episodeCode } from '#lib/utils/format.js';
+	import { episodeCode, formatDate } from '#lib/utils/format.js';
+	import { DOWNLOADS } from '#lib/nav/links.js';
+	import { activeDownloads, activityTone, downloadPercent, activity } from '#lib/domain/downloads.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 	import type { Tone } from '#lib/domain/status.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
-	import type { AutoSearchResult, Episode, LookupEpisode } from '#lib/api/types.js';
+	import type { AutoSearchResult, Download, Episode, LookupEpisode } from '#lib/api/types.js';
 
 	interface Props {
 		/** The TMDB series to show... */
@@ -33,6 +35,14 @@
 		...queries.episodes(librarySeriesId ?? 0),
 		enabled: librarySeriesId !== undefined
 	}));
+	const queue = createQuery(() => ({
+		...queries.queue({ seriesId: librarySeriesId }),
+		enabled: librarySeriesId !== undefined
+	}));
+	/** Running downloads by the episode codes they hold. */
+	const running = $derived(
+		new Map(activeDownloads(queue.data ?? []).flatMap((d) => (d.episodes ?? []).map((e): [string, Download] => [e, d])))
+	);
 	const title = $derived(show.data?.title ?? series.data?.title ?? '');
 
 	interface SeasonTab {
@@ -86,17 +96,27 @@
 		const byNumber = new Map(meta.map((e) => [e.episode, e]));
 		return [...numbers].sort((a, b) => a - b).map((n) => ({ number: n, meta: byNumber.get(n), library: lib.get(n) }));
 	});
+	// Hides the episodes in the library, to see what is left.
+	let onlyMissing = $state(false);
+	const shownRows = $derived(onlyMissing ? rows.filter((r) => !r.library?.file_path) : rows);
 	const loadingEpisodes = $derived(
 		(details.isPending && details.fetchStatus !== 'idle') || (librarySeriesId !== undefined && libraryEpisodes.isPending)
 	);
 
 	const today = new Date().toISOString().slice(0, 10);
-	function episodeState(e: Episode): { label: string; tone: Tone } {
-		if (e.file_path) return { label: e.file_quality ?? 'Downloaded', tone: 'success' };
-		if (e.downloading) return { label: 'Downloading', tone: 'info' };
-		if (!e.air_date || e.air_date > today) return { label: 'Not aired', tone: 'neutral' };
-		return e.monitored ? { label: 'Missing', tone: 'warning' } : { label: 'Unmonitored', tone: 'neutral' };
+	const airDate = (row: Row) => row.meta?.air_date ?? row.library?.air_date;
+	const upcoming = (row: Row) => (airDate(row) ?? '') > today;
+	const isMissing = (row: Row) =>
+		!!row.library && !row.library.file_path && !row.library.downloading && row.library.monitored && !!airDate(row) && !upcoming(row);
+	/** What needs saying about an episode; one that is in the library or under way speaks for itself. */
+	function episodeNote(row: Row): { label: string; tone: Tone } | undefined {
+		if (row.library?.file_path || row.library?.downloading) return undefined;
+		if (upcoming(row)) return { label: `Airs ${formatDate(airDate(row))}`, tone: 'neutral' };
+		if (!row.library) return undefined;
+		if (isMissing(row)) return { label: 'Missing', tone: 'warning' };
+		return { label: airDate(row) ? 'Not monitored' : 'Not aired', tone: 'neutral' };
 	}
+	const missing = $derived(rows.filter(isMissing).length);
 
 	// Targets are by TMDB id: a show in the library is searched as such.
 	function downloadSeason(n: number) {
@@ -119,7 +139,7 @@
 	function reportGrabs(r: AutoSearchResult) {
 		const n = r.grabbed.length;
 		if (n === 0) toasts.push('info', 'No acceptable release found');
-		else toasts.push('success', n === 1 ? `Grabbed ${r.grabbed[0].release_title}` : `Grabbed ${n} releases`);
+		else toasts.push('success', n === 1 ? `Downloading ${r.grabbed[0].release_title}` : `Started ${n} downloads`);
 	}
 	function autoSearchSeason(n: number) {
 		searching = `s${n}`;
@@ -147,38 +167,36 @@
 	{/if}
 {:else if season !== undefined && current}
 	<section class="browser" aria-label="Seasons">
-		<Tabs
-			label="Seasons"
-			tabs={seasons.map((s) => ({ key: String(s.number), label: s.number === 0 ? 'Specials' : `S${s.number}` }))}
-			active={String(season)}
-			onselect={(k) => (picked = Number(k))}
+		<SeasonPicker
+			seasons={seasons.map((s) => {
+				const status = series.data?.seasons.find((x) => x.season === s.number);
+				return { number: s.number, label: seasonLabel(s.number), have: status?.downloaded, aired: status?.aired };
+			})}
+			active={season}
+			onselect={(n) => (picked = n)}
 		/>
 
 		<div class="season-head">
-			<div class="season-title">
-				<Heading level={2}>{current.name || seasonLabel(season)}</Heading>
-				<Text size="sm" tone="muted" as="span">
-					{current.episodes} episodes{current.airDate ? ` · ${current.airDate.slice(0, 4)}` : ''}
-				</Text>
-				{#if seasonStatus}
-					<Badge tone={seasonStatus.complete ? 'success' : seasonStatus.downloaded > 0 ? 'info' : 'neutral'}>
-						{seasonStatus.downloaded}/{seasonStatus.aired} downloaded
-					</Badge>
-				{/if}
-			</div>
+			<Heading level={2}>{current.name || seasonLabel(season)}</Heading>
+			{#if librarySeriesId !== undefined && seasonStatus}
+				<MonitorToggle
+					monitored={seasonStatus.monitored > 0}
+					what={season === 0 ? 'specials' : `season ${season}`}
+					onchange={(v) => setSeasonMonitored.mutate({ seriesId: librarySeriesId, season, monitored: v })}
+				/>
+			{/if}
+			<Text size="sm" tone="muted" as="span">
+				{current.episodes} episode{current.episodes === 1 ? '' : 's'}{current.airDate ? ` · ${current.airDate.slice(0, 4)}` : ''}
+			</Text>
+			{#if seasonStatus && seasonStatus.downloaded > 0 && !seasonStatus.complete}
+				<ToggleChip pressed={onlyMissing} onclick={() => (onlyMissing = !onlyMissing)}>Hide what I have</ToggleChip>
+			{/if}
 			<div class="season-actions">
-				{#if librarySeriesId !== undefined && seasonStatus}
-					<MonitorToggle
-						monitored={seasonStatus.monitored > 0}
-						what={season === 0 ? 'specials' : `season ${season}`}
-						onchange={(v) => setSeasonMonitored.mutate({ seriesId: librarySeriesId, season, monitored: v })}
-					/>
-					<Button size="sm" loading={searching === `s${season}`} onclick={() => autoSearchSeason(season)}>
-						<Icon name="search" size={14} />Search
-					</Button>
+				{#if librarySeriesId !== undefined && missing > 0}
+					<Button loading={searching === `s${season}`} onclick={() => autoSearchSeason(season)}>Get {missing} missing</Button>
 				{/if}
-				<Button size="sm" variant="primary" onclick={() => downloadSeason(season)}>
-					<Icon name="download" size={14} />Download season
+				<Button onclick={() => downloadSeason(season)}>
+					{seasonStatus?.complete && seasonStatus.downloaded > 0 ? 'Replace season…' : 'Choose season pack…'}
 				</Button>
 			</div>
 		</div>
@@ -189,7 +207,7 @@
 			<Spinner label="Loading episodes" />
 		{:else}
 			<div class="episodes">
-				{#each rows as row (row.number)}
+				{#each shownRows as row (row.number)}
 					{@const lib = row.library}
 					<EpisodeCard
 						season={season}
@@ -202,27 +220,41 @@
 						stillSrc={stillURL(row.meta?.still_path)}
 					>
 						{#snippet status()}
-							{#if lib}
-								{@const st = episodeState(lib)}
-								<Badge tone={st.tone}>{st.label}</Badge>
-							{/if}
+							{@const note = episodeNote(row)}
+							{#if note}<Badge tone={note.tone}>{note.label}</Badge>{/if}
+							{#if lib?.file_path}<Badge tone="success" plain>{lib.file_quality ?? 'Downloaded'}</Badge>{/if}
 						{/snippet}
 						{#snippet actions()}
+							{@const code = episodeCode(season, row.number)}
+							{@const d = running.get(code)}
 							{#if librarySeriesId !== undefined && lib}
 								<MonitorToggle
 									monitored={lib.monitored}
-									what={episodeCode(lib.season, lib.episode)}
+									what={code}
 									onchange={(v) => setEpisodeMonitored.mutate({ seriesId: librarySeriesId, episodeId: lib.id, monitored: v })}
 								/>
-								<Button size="sm" loading={searching === `e${lib.id}`} onclick={() => autoSearchEpisode(lib)}>
-									<Icon name="search" size={14} />Search
+							{/if}
+							{#if d}
+								<a class="under-way" href={DOWNLOADS} aria-label="{code}: {activity(d)}. View download">
+									<span>{d.status === 'completed' || d.paused ? activity(d) : `Downloading, ${Math.floor(downloadPercent(d))}%`}</span>
+									<ProgressBar value={downloadPercent(d)} label="{code} progress" tone={activityTone(d)} />
+								</a>
+							{:else if lib?.file_path}
+								<Button size="sm" variant="ghost" aria-label="Replace {code}" onclick={() => downloadEpisode(season, row)}>Replace…</Button>
+							{:else if !upcoming(row)}
+								{#if librarySeriesId !== undefined && lib}
+									<Button size="sm" aria-label="Get {code}" loading={searching === `e${lib.id}`} onclick={() => autoSearchEpisode(lib)}>Get</Button>
+								{/if}
+								<Button size="sm" variant="ghost" aria-label="Choose a release for {code}" onclick={() => downloadEpisode(season, row)}>
+									Choose…
 								</Button>
 							{/if}
-							<Button size="sm" aria-label="Download {episodeCode(season, row.number)}" onclick={() => downloadEpisode(season, row)}>
-								<Icon name="download" size={14} />Download
-							</Button>
 						{/snippet}
 					</EpisodeCard>
+				{:else}
+					<EmptyState message="Nothing left to show in this season.">
+						{#snippet action()}{#if onlyMissing}<Button onclick={() => (onlyMissing = false)}>Show all episodes</Button>{/if}{/snippet}
+					</EmptyState>
 				{/each}
 			</div>
 		{/if}
@@ -232,25 +264,34 @@
 <style>
 	.browser {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-4);
-		min-width: 0;
 	}
-	.season-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-	.season-title,
+	.season-head,
 	.season-actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--space-2) var(--space-3);
 	}
-	.episodes {
+	.season-actions {
+		margin-left: auto;
+	}
+	.under-way {
 		display: grid;
-		gap: var(--space-1);
+		gap: var(--space-2);
+		min-width: 9rem;
+		color: inherit;
+		font-size: var(--text-sm);
+		text-decoration: none;
+	}
+	@media (max-width: 48rem) {
+		.season-actions {
+			flex-basis: 100%;
+			margin: 0;
+		}
+		.under-way {
+			flex: 1;
+		}
 	}
 </style>

@@ -89,7 +89,7 @@
 		muted = true;
 	}
 
-	const meta = $derived([year ? String(year) : '', formatRuntime(runtime), ...networks].filter(Boolean));
+	const meta = $derived([year ? String(year) : '', formatRuntime(runtime), ...networks, genres.join(', ')].filter(Boolean));
 </script>
 
 <section class="hero" aria-label={title}>
@@ -119,13 +119,10 @@
 		<div class="meta">
 			{#if rating}<Rating value={rating} {votes} />{/if}
 			{#if certification}<span class="cert">{certification}</span>{/if}
-			{#each meta as m (m)}<Text as="span" size="sm" tone="muted">{m}</Text>{/each}
+			{#each meta as m (m)}<Text as="span" size="sm">{m}</Text>{/each}
 		</div>
-		{#if genres.length > 0}
-			<Text size="sm">{genres.join(' · ')}</Text>
-		{/if}
 		{#if tagline}<p class="tagline">{tagline}</p>{/if}
-		<div class="overview"><Text size="sm">{overview}</Text></div>
+		<div class="overview"><Text>{overview}</Text></div>
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 
@@ -148,9 +145,8 @@
 		position: relative;
 		display: grid;
 		align-items: end;
-		min-height: clamp(22rem, 52vh, 36rem);
+		min-height: clamp(20rem, 44vh, 30rem);
 		overflow: hidden;
-		background: var(--color-surface);
 		isolation: isolate;
 	}
 	.art {
@@ -188,14 +184,25 @@
 		position: absolute;
 		inset: 0;
 		background:
-			linear-gradient(to right, var(--color-bg) 0%, transparent 65%),
-			linear-gradient(to top, var(--color-bg) 0%, transparent 55%);
+			linear-gradient(
+				to right,
+				var(--color-bg),
+				color-mix(in srgb, var(--color-bg) 86%, transparent) 32%,
+				color-mix(in srgb, var(--color-bg) 45%, transparent) 62%,
+				transparent 92%
+			),
+			linear-gradient(to top, var(--color-bg), color-mix(in srgb, var(--color-bg) 70%, transparent) 18%, transparent 55%);
 	}
 	.content {
 		display: grid;
-		gap: var(--space-3);
-		max-width: 42rem;
-		padding: var(--space-7) var(--space-5) var(--space-6);
+		gap: var(--space-4);
+		max-width: calc(54rem + var(--gutter));
+		padding: var(--space-6) var(--gutter) var(--space-2);
+	}
+	.title > :global(h1) {
+		font-size: var(--text-3xl);
+		line-height: 1.05;
+		letter-spacing: -0.032em;
 	}
 	.title {
 		display: flex;
@@ -211,7 +218,7 @@
 	}
 	.cert {
 		padding: 0 var(--space-1);
-		border: 1px solid var(--color-text-muted);
+		border: 1px solid var(--color-control-border);
 		border-radius: var(--radius-sm);
 		color: var(--color-text-muted);
 		font-size: var(--text-xs);
@@ -224,6 +231,7 @@
 		font-style: italic;
 	}
 	.overview {
+		max-width: 38rem;
 		display: -webkit-box;
 		-webkit-line-clamp: 4;
 		line-clamp: 4;
@@ -239,20 +247,49 @@
 	}
 	.controls {
 		position: absolute;
-		right: var(--space-5);
-		bottom: var(--space-6);
+		right: var(--gutter);
+		bottom: var(--space-2);
 		display: flex;
 		gap: var(--space-2);
 	}
 	.controls :global(button) {
-		border: 1px solid var(--color-text-muted);
 		border-radius: var(--radius-pill);
-		background: var(--color-overlay);
+		background: var(--color-scrim);
 		color: var(--color-text);
 	}
-	@media (max-width: 40rem) {
+	/* The text reaches across the artwork here, so the shade does too. */
+	@media (max-width: 72rem) {
+		.shade {
+			background:
+				linear-gradient(
+					to top,
+					var(--color-bg),
+					color-mix(in srgb, var(--color-bg) 78%, transparent) 40%,
+					color-mix(in srgb, var(--color-bg) 58%, transparent) 80%,
+					transparent
+				),
+				linear-gradient(to right, color-mix(in srgb, var(--color-bg) 80%, transparent), transparent);
+		}
+	}
+	/* Phones: artwork on top, fading out behind the title. */
+	@media (max-width: 48rem) {
+		.hero {
+			min-height: 0;
+		}
+		.art {
+			inset: 0 0 auto;
+			height: 14rem;
+		}
+		.shade {
+			background: linear-gradient(
+				to bottom,
+				transparent 2rem,
+				color-mix(in srgb, var(--color-bg) 80%, transparent) 9rem,
+				var(--color-bg) 13.5rem
+			);
+		}
 		.content {
-			padding-top: var(--space-7);
+			padding-block: 8rem var(--space-1);
 		}
 		.controls {
 			top: var(--space-4);

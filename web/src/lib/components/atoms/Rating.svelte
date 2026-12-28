@@ -22,9 +22,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		color: var(--color-warning);
 		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
 		white-space: nowrap;
+	}
+	.rating :global(svg) {
+		fill: var(--color-warning);
+		stroke: var(--color-warning);
 	}
 </style>

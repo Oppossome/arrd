@@ -64,11 +64,11 @@
 		cursor: pointer;
 	}
 	button:hover {
-		background: var(--color-surface);
+		background: var(--color-surface-hover);
 	}
 	.mark {
 		display: inline-flex;
 		width: 14px;
-		color: var(--color-accent);
+		color: var(--color-text);
 	}
 </style>

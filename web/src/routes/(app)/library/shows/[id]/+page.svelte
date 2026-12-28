@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { QueueTable, ReleaseTable, SeasonBrowser, SeriesActions, TitleHero } from '#lib/components/organisms/index.js';
-	import { DetailLayout, Section, SourcesDialog } from '#lib/components/templates/index.js';
+	import { DownloadList, ReleaseTable, SeasonBrowser, SeriesActions, TitleCast, TitleHero } from '#lib/components/organisms/index.js';
+	import { DetailLayout, SourcesDialog } from '#lib/components/templates/index.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 
 	const id = $derived(Number(page.params.id));
@@ -16,9 +16,8 @@
 			</TitleHero>
 		{/snippet}
 		<SeasonBrowser seriesId={id} ondownload={(r) => (sources = r)} />
-		<Section title="Downloads">
-			<QueueTable filter={{ seriesId: id }} compact />
-		</Section>
+		<DownloadList filter={{ seriesId: id }} ondownload={(r) => (sources = r)} />
+		<TitleCast kind="series" libraryId={id} />
 	</DetailLayout>
 {/key}
 

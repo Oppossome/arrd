@@ -16,14 +16,17 @@
 		margin: 0;
 		line-height: var(--line-tight);
 		font-weight: var(--weight-bold);
+		letter-spacing: -0.011em;
 	}
 	.h1 {
 		font-size: var(--text-2xl);
+		letter-spacing: var(--track-tight);
+		text-wrap: balance;
 	}
 	.h2 {
-		font-size: var(--text-xl);
+		font-size: var(--text-lg);
 	}
 	.h3 {
-		font-size: var(--text-lg);
+		font-size: var(--text-md);
 	}
 </style>

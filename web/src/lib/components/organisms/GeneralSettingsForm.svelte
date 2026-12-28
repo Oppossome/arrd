@@ -5,6 +5,7 @@
 	import { fieldError } from '#lib/api/client.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
+	import LogoutButton from './LogoutButton.svelte';
 
 	const general = createQuery(() => queries.generalSettings());
 	const updateGeneral = useMutation('updateGeneral');
@@ -160,7 +161,10 @@
 			</div>
 		</form>
 	{:else}
-		<div><Button onclick={() => (changingPassword = true)}>Change password…</Button></div>
+		<div class="account">
+			<Button onclick={() => (changingPassword = true)}>Change password…</Button>
+			<LogoutButton />
+		</div>
 	{/if}
 </section>
 
@@ -200,6 +204,11 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: var(--space-2);
+	}
+	.account {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
 	}
 	.reveal {
 		display: grid;

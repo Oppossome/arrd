@@ -4,7 +4,8 @@
 		film: 'M4 4h16v16H4zM4 9h16M4 15h16M9 4v16M15 4v16',
 		tv: 'M3 6h18v12H3zM8 21h8M12 18v3',
 		activity: 'M3 12h4l3-8 4 16 3-8h4',
-		settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.1z',
+		settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+		bookmark: 'M6 3h12v18l-6-4-6 4z',
 		search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
 		plus: 'M12 5v14M5 12h14',
 		trash: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14',
@@ -45,7 +46,7 @@
 	viewBox="0 0 24 24"
 	fill="none"
 	stroke="currentColor"
-	stroke-width="2"
+	stroke-width={size < 16 ? 2.2 : 1.6}
 	stroke-linecap="round"
 	stroke-linejoin="round"
 	role={label ? 'img' : undefined}

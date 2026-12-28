@@ -126,14 +126,15 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--color-border);
+		min-height: var(--control-height);
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-control-border);
 		border-radius: var(--radius-md);
 		background: var(--color-bg);
 		color: var(--color-text-muted);
 	}
 	.focused {
-		border-color: var(--color-accent);
+		border-color: var(--color-focus);
 	}
 	.tokens {
 		display: contents;
@@ -144,9 +145,8 @@
 		align-items: center;
 		gap: var(--space-1);
 		padding: 0 var(--space-1) 0 var(--space-2);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-pill);
-		background: var(--color-surface);
+		border-radius: var(--radius-sm);
+		background: var(--color-accent-tint);
 		color: var(--color-text);
 		font-size: var(--text-sm);
 		white-space: nowrap;
@@ -187,9 +187,10 @@
 		margin: 0;
 		padding: var(--space-1) 0;
 		list-style: none;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-hairline);
 		border-radius: var(--radius-md);
 		background: var(--color-surface-raised);
+		box-shadow: var(--shadow-raised);
 		color: var(--color-text);
 		font-size: var(--text-sm);
 	}
@@ -200,6 +201,6 @@
 		cursor: pointer;
 	}
 	.suggestions .active {
-		background: var(--color-surface);
+		background: var(--color-surface-hover);
 	}
 </style>
