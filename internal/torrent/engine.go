@@ -94,6 +94,8 @@ func New(cfg Config, log *zerolog.Logger) (*Engine, error) {
 		PieceCompletion: sharedPieceCompletion{pieces},
 	})
 	cc.Seed = cfg.Seed
+	// Peers get no client name; the peer id and HTTP user agent are generic.
+	cc.AnonymousMode = true
 	cc.Slogger = slog.New(zerolog.NewSlogHandler(*log)) // anacrolix logs through slog
 	cc.ListenHost = func(string) string { return "" }
 	cc.ListenPort = cfg.ListenPort
