@@ -80,6 +80,7 @@
 <style>
 	.shelf {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 	}
 	.heading {
@@ -89,7 +90,7 @@
 	}
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
 		gap: var(--space-4);
 	}
 </style>
