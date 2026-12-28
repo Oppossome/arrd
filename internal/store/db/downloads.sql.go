@@ -35,29 +35,43 @@ func (q *Queries) CountActiveDownloads(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countFileUses = `-- name: CountFileUses :one
+SELECT (SELECT COUNT(*) FROM movies m WHERE m.file_path = ?1)
+     + (SELECT COUNT(*) FROM episodes e WHERE e.file_path = ?1) AS uses
+`
+
+// How many movies and episodes have the file at @file_path.
+func (q *Queries) CountFileUses(ctx context.Context, filePath *string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countFileUses, filePath)
+	var uses int64
+	err := row.Scan(&uses)
+	return uses, err
+}
+
 const createDownload = `-- name: CreateDownload :one
 INSERT INTO downloads (
     movie_id, series_id, indexer_id, info_hash, release_title, quality, size,
-    magnet, metainfo, incomplete_dir, complete_dir
+    magnet, metainfo, incomplete_dir, complete_dir, replace_existing
 ) VALUES (
     ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-    ?8, ?9, ?10, ?11
+    ?8, ?9, ?10, ?11, ?12
 )
-RETURNING id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at
+RETURNING id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing
 `
 
 type CreateDownloadParams struct {
-	MovieID       *int64
-	SeriesID      *int64
-	IndexerID     *int64
-	InfoHash      string
-	ReleaseTitle  string
-	Quality       string
-	Size          int64
-	Magnet        *string
-	Metainfo      []byte
-	IncompleteDir string
-	CompleteDir   string
+	MovieID         *int64
+	SeriesID        *int64
+	IndexerID       *int64
+	InfoHash        string
+	ReleaseTitle    string
+	Quality         string
+	Size            int64
+	Magnet          *string
+	Metainfo        []byte
+	IncompleteDir   string
+	CompleteDir     string
+	ReplaceExisting bool
 }
 
 func (q *Queries) CreateDownload(ctx context.Context, arg CreateDownloadParams) (Download, error) {
@@ -73,6 +87,7 @@ func (q *Queries) CreateDownload(ctx context.Context, arg CreateDownloadParams) 
 		arg.Metainfo,
 		arg.IncompleteDir,
 		arg.CompleteDir,
+		arg.ReplaceExisting,
 	)
 	var i Download
 	err := row.Scan(
@@ -94,6 +109,8 @@ func (q *Queries) CreateDownload(ctx context.Context, arg CreateDownloadParams) 
 		&i.AddedAt,
 		&i.CompletedAt,
 		&i.ImportedAt,
+		&i.IdleSeconds,
+		&i.ReplaceExisting,
 	)
 	return i, err
 }
@@ -111,7 +128,7 @@ func (q *Queries) DeleteDownload(ctx context.Context, id int64) (int64, error) {
 }
 
 const getDownload = `-- name: GetDownload :one
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at FROM downloads WHERE id = ?1
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing FROM downloads WHERE id = ?1
 `
 
 func (q *Queries) GetDownload(ctx context.Context, id int64) (Download, error) {
@@ -136,12 +153,14 @@ func (q *Queries) GetDownload(ctx context.Context, id int64) (Download, error) {
 		&i.AddedAt,
 		&i.CompletedAt,
 		&i.ImportedAt,
+		&i.IdleSeconds,
+		&i.ReplaceExisting,
 	)
 	return i, err
 }
 
 const getDownloadByInfoHash = `-- name: GetDownloadByInfoHash :one
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at FROM downloads WHERE info_hash = ?1
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing FROM downloads WHERE info_hash = ?1
 `
 
 func (q *Queries) GetDownloadByInfoHash(ctx context.Context, infoHash string) (Download, error) {
@@ -166,6 +185,8 @@ func (q *Queries) GetDownloadByInfoHash(ctx context.Context, infoHash string) (D
 		&i.AddedAt,
 		&i.CompletedAt,
 		&i.ImportedAt,
+		&i.IdleSeconds,
+		&i.ReplaceExisting,
 	)
 	return i, err
 }
@@ -293,7 +314,7 @@ func (q *Queries) ListDownloadItemMovies(ctx context.Context, downloadID int64) 
 }
 
 const listDownloads = `-- name: ListDownloads :many
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at FROM downloads ORDER BY added_at DESC, id DESC
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing FROM downloads ORDER BY added_at DESC, id DESC
 `
 
 func (q *Queries) ListDownloads(ctx context.Context) ([]Download, error) {
@@ -324,6 +345,8 @@ func (q *Queries) ListDownloads(ctx context.Context) ([]Download, error) {
 			&i.AddedAt,
 			&i.CompletedAt,
 			&i.ImportedAt,
+			&i.IdleSeconds,
+			&i.ReplaceExisting,
 		); err != nil {
 			return nil, err
 		}
@@ -339,7 +362,7 @@ func (q *Queries) ListDownloads(ctx context.Context) ([]Download, error) {
 }
 
 const listDownloadsByStatus = `-- name: ListDownloadsByStatus :many
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at FROM downloads WHERE status = ?1 ORDER BY id
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing FROM downloads WHERE status = ?1 ORDER BY id
 `
 
 func (q *Queries) ListDownloadsByStatus(ctx context.Context, status string) ([]Download, error) {
@@ -370,6 +393,8 @@ func (q *Queries) ListDownloadsByStatus(ctx context.Context, status string) ([]D
 			&i.AddedAt,
 			&i.CompletedAt,
 			&i.ImportedAt,
+			&i.IdleSeconds,
+			&i.ReplaceExisting,
 		); err != nil {
 			return nil, err
 		}
@@ -385,7 +410,7 @@ func (q *Queries) ListDownloadsByStatus(ctx context.Context, status string) ([]D
 }
 
 const listDownloadsForMovie = `-- name: ListDownloadsForMovie :many
-SELECT d.id, d.movie_id, d.series_id, d.indexer_id, d.info_hash, d.release_title, d.quality, d.size, d.magnet, d.metainfo, d.incomplete_dir, d.complete_dir, d.status, d.paused, d.error, d.added_at, d.completed_at, d.imported_at FROM downloads d
+SELECT d.id, d.movie_id, d.series_id, d.indexer_id, d.info_hash, d.release_title, d.quality, d.size, d.magnet, d.metainfo, d.incomplete_dir, d.complete_dir, d.status, d.paused, d.error, d.added_at, d.completed_at, d.imported_at, d.idle_seconds, d.replace_existing FROM downloads d
 WHERE d.movie_id = ?1
    OR d.id IN (SELECT di.download_id FROM download_items di WHERE di.movie_id = ?1)
 ORDER BY d.id DESC
@@ -420,6 +445,8 @@ func (q *Queries) ListDownloadsForMovie(ctx context.Context, movieID *int64) ([]
 			&i.AddedAt,
 			&i.CompletedAt,
 			&i.ImportedAt,
+			&i.IdleSeconds,
+			&i.ReplaceExisting,
 		); err != nil {
 			return nil, err
 		}
@@ -435,7 +462,7 @@ func (q *Queries) ListDownloadsForMovie(ctx context.Context, movieID *int64) ([]
 }
 
 const listDownloadsForSeries = `-- name: ListDownloadsForSeries :many
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at FROM downloads WHERE series_id = ?1 ORDER BY id DESC
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing FROM downloads WHERE series_id = ?1 ORDER BY id DESC
 `
 
 func (q *Queries) ListDownloadsForSeries(ctx context.Context, seriesID *int64) ([]Download, error) {
@@ -466,6 +493,8 @@ func (q *Queries) ListDownloadsForSeries(ctx context.Context, seriesID *int64) (
 			&i.AddedAt,
 			&i.CompletedAt,
 			&i.ImportedAt,
+			&i.IdleSeconds,
+			&i.ReplaceExisting,
 		); err != nil {
 			return nil, err
 		}
@@ -531,6 +560,20 @@ func (q *Queries) SetDownloadError(ctx context.Context, arg SetDownloadErrorPara
 	return err
 }
 
+const setDownloadIdle = `-- name: SetDownloadIdle :exec
+UPDATE downloads SET idle_seconds = ?1 WHERE id = ?2
+`
+
+type SetDownloadIdleParams struct {
+	IdleSeconds int64
+	ID          int64
+}
+
+func (q *Queries) SetDownloadIdle(ctx context.Context, arg SetDownloadIdleParams) error {
+	_, err := q.db.ExecContext(ctx, setDownloadIdle, arg.IdleSeconds, arg.ID)
+	return err
+}
+
 const setDownloadMetainfo = `-- name: SetDownloadMetainfo :exec
 UPDATE downloads SET metainfo = ?1 WHERE id = ?2 AND metainfo IS NULL
 `
@@ -556,5 +599,27 @@ type SetDownloadPausedParams struct {
 
 func (q *Queries) SetDownloadPaused(ctx context.Context, arg SetDownloadPausedParams) error {
 	_, err := q.db.ExecContext(ctx, setDownloadPaused, arg.Paused, arg.ID)
+	return err
+}
+
+const setDownloadRelease = `-- name: SetDownloadRelease :exec
+UPDATE downloads SET release_title = ?1, quality = ?2, size = ?3 WHERE id = ?4
+`
+
+type SetDownloadReleaseParams struct {
+	ReleaseTitle string
+	Quality      string
+	Size         int64
+	ID           int64
+}
+
+// Names a release that was added before its name was known.
+func (q *Queries) SetDownloadRelease(ctx context.Context, arg SetDownloadReleaseParams) error {
+	_, err := q.db.ExecContext(ctx, setDownloadRelease,
+		arg.ReleaseTitle,
+		arg.Quality,
+		arg.Size,
+		arg.ID,
+	)
 	return err
 }

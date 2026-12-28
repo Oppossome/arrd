@@ -20,10 +20,10 @@ SELECT * FROM downloads WHERE info_hash = @info_hash;
 -- name: CreateDownload :one
 INSERT INTO downloads (
     movie_id, series_id, indexer_id, info_hash, release_title, quality, size,
-    magnet, metainfo, incomplete_dir, complete_dir
+    magnet, metainfo, incomplete_dir, complete_dir, replace_existing
 ) VALUES (
     @movie_id, @series_id, @indexer_id, @info_hash, @release_title, @quality, @size,
-    @magnet, @metainfo, @incomplete_dir, @complete_dir
+    @magnet, @metainfo, @incomplete_dir, @complete_dir, @replace_existing
 )
 RETURNING *;
 
@@ -81,3 +81,15 @@ ORDER BY e.season, e.episode;
 SELECT DISTINCT di.movie_id, di.episode_id FROM download_items di
 JOIN downloads d ON d.id = di.download_id
 WHERE d.status IN ('downloading', 'completed');
+
+-- name: SetDownloadIdle :exec
+UPDATE downloads SET idle_seconds = @idle_seconds WHERE id = @id;
+
+-- Names a release that was added before its name was known.
+-- name: SetDownloadRelease :exec
+UPDATE downloads SET release_title = @release_title, quality = @quality, size = @size WHERE id = @id;
+
+-- How many movies and episodes have the file at @file_path.
+-- name: CountFileUses :one
+SELECT (SELECT COUNT(*) FROM movies m WHERE m.file_path = @file_path)
+     + (SELECT COUNT(*) FROM episodes e WHERE e.file_path = @file_path) AS uses;
