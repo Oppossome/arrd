@@ -32,3 +32,28 @@ func TestReleasesRejectsBadTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnReleaseErrors(t *testing.T) {
+	srv, _ := newTestServer(t)
+	for body, field := range map[string]string{
+		`{"target":{"kind":"movie","tmdb_id":900001}}`:                                      "magnet",
+		`{"target":{"kind":"movie","tmdb_id":900001},"magnet":"https://example.invalid/x"}`: "magnet",
+		`{"target":{"kind":"movie","tmdb_id":900001},"torrent":"PGh0bWw+"}`:                 "torrent",
+	} {
+		code, out := do(t, srv, "POST", "/api/v1/grabs/own", body, true)
+		if code != http.StatusBadRequest || out["field"] != field {
+			t.Errorf("%s = %d %v, want 400 for %s", body, code, out, field)
+		}
+	}
+	for _, body := range []string{
+		`{"magnet":"magnet:?xt=urn:btih:00000000000000000000000000000000000000aa"}`,                                             // no target
+		`{"target":{"kind":"season","tmdb_id":800001},"magnet":"magnet:?xt=urn:btih:00000000000000000000000000000000000000aa"}`, // no season
+	} {
+		if code, out := do(t, srv, "POST", "/api/v1/grabs/own", body, true); code != http.StatusBadRequest {
+			t.Errorf("%s = %d %v, want 400", body, code, out)
+		}
+	}
+	if code, _ := do(t, srv, "POST", "/api/v1/grabs/own", `{}`, false); code != http.StatusUnauthorized {
+		t.Errorf("without credentials = %d, want 401", code)
+	}
+}

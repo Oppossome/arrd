@@ -1244,12 +1244,37 @@ paths:
       description: >-
         Downloads a release for a target. The target's movie or series is first added to the library
         (unmonitored, default root folder) if it is not there; a collection's other released movies are
-        added in that movie's root folder. A multi-movie pack is refused for a single movie target.
+        added in that movie's root folder. A multi-movie pack is refused for a single movie target. Files the
+        library already has for the target are replaced, and deleted, once the release is imported; a
+        collection's existing movies are left alone.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/GrabRequest" }
+      responses:
+        "201":
+          description: The started download.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Download" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/grabs/own:
+    post:
+      operationId: grabOwnRelease
+      tags: [releases]
+      description: >-
+        Downloads the user's own magnet link or .torrent file for a target, whatever its name says and
+        without applying the quality limits. Otherwise it behaves like a grab: the title is added to the
+        library if needed, and files it already has are replaced. If the release fails, arrd does not
+        look for another one.
+      x-max-body-bytes: 16777216
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnGrabRequest" }
       responses:
         "201":
           description: The started download.
@@ -1999,6 +2024,15 @@ components:
       properties:
         target: { $ref: "#/components/schemas/ReleaseTarget" }
         release: { $ref: "#/components/schemas/ReleaseInput" }
+    OwnGrabRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of magnet and torrent is required.
+      required: [target]
+      properties:
+        target: { $ref: "#/components/schemas/ReleaseTarget" }
+        magnet: { type: string, description: A magnet link. }
+        torrent: { type: string, format: byte, description: "The contents of a .torrent file, base64 encoded." }
     AutoSearchRequest:
       type: object
       additionalProperties: false

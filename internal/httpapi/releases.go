@@ -25,6 +25,15 @@ func (h *handlers) GrabRelease(ctx context.Context, req apigen.GrabReleaseReques
 	return apigen.GrabRelease201JSONResponse(toAPIDownload(out)), nil
 }
 
+func (h *handlers) GrabOwnRelease(ctx context.Context, req apigen.GrabOwnReleaseRequestObject) (apigen.GrabOwnReleaseResponseObject, error) {
+	own := acquire.OwnRelease{Magnet: deref(req.Body.Magnet), Torrent: deref(req.Body.Torrent)}
+	out, err := h.svc.Acquire.GrabOwn(ctx, fromAPITarget(req.Body.Target), own)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GrabOwnRelease201JSONResponse(toAPIDownload(out)), nil
+}
+
 func (h *handlers) AutoSearch(ctx context.Context, req apigen.AutoSearchRequestObject) (apigen.AutoSearchResponseObject, error) {
 	out, err := h.svc.Acquire.AutoSearch(ctx, fromAPITarget(req.Body.Target))
 	if err != nil {
