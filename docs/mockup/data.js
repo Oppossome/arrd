@@ -40,7 +40,8 @@ const SHOWS = [
 	{ id: 6, title: 'Brackwater', year: 2025, seasons: 1, runtime: '54m', rating: 8.2, cert: 'TV-MA', network: 'Northlight', lang: 'German', genres: ['Crime', 'Drama'], art: ['waves', '#23291f', '#5d6b41', '#e3c770'], overview: 'The marsh gives things back, but never to the person who lost them.' },
 	{ id: 7, title: 'The Cartwright Frequency', year: 2024, seasons: 2, runtime: '42m', rating: 7.2, cert: 'TV-PG', network: 'Channel Eleven', lang: 'English', genres: ['Science Fiction', 'Family'], art: ['rays', '#1b2a49', '#4568a5', '#ffd166'], overview: 'Three siblings tune an old radio to next Tuesday.' },
 	{ id: 8, title: 'Ninefold', year: 2025, seasons: 1, runtime: '48m', rating: 7.8, cert: 'TV-14', network: 'Parallax', lang: 'French', genres: ['Thriller'], art: ['towers', '#14121f', '#54428e', '#ff8fa3'], overview: 'Nine strangers share one apartment, one key and one missing hour.' },
-	{ id: 9, title: 'Thistle & Thorn', year: 2025, owned: true, monitored: true, seasons: 2, have: { 1: 8, 2: 5 }, airs: { 2: { 6: '3 January', 7: '10 January', 8: '17 January' } }, runtime: '47m', rating: 8.1, cert: 'TV-14', network: 'Northlight', lang: 'English', genres: ['Mystery', 'Drama'], art: ['trees', '#2c2140', '#6d4a7d', '#e6c0d6'], overview: 'Two rival herbalists share a wall, a well and a body neither of them put there.' }
+	{ id: 9, title: 'Thistle & Thorn', year: 2025, owned: true, monitored: true, seasons: 2, have: { 1: 8, 2: 5 }, airs: { 2: { 6: '3 January', 7: '10 January', 8: '17 January' } }, runtime: '47m', rating: 8.1, cert: 'TV-14', network: 'Northlight', lang: 'English', genres: ['Mystery', 'Drama'], art: ['trees', '#2c2140', '#6d4a7d', '#e6c0d6'], overview: 'Two rival herbalists share a wall, a well and a body neither of them put there.' },
+	{ id: 10, title: 'Cinder Street Choir', year: 2020, owned: true, monitored: true, seasons: 7, have: {}, airs: { 7: { 3: '3 January', 4: '10 January', 5: '17 January', 6: '24 January', 7: '31 January', 8: '7 February' } }, runtime: '24m', rating: 7.6, cert: 'TV-PG', network: 'Parallax', lang: 'Japanese', genres: ['Comedy', 'Music'], art: ['towers', '#3b1d22', '#a14b3b', '#f6d9a8'], overview: 'The worst choir in the city is also the only one the ghosts will listen to.' }
 ];
 
 const EPISODES = [
@@ -54,8 +55,34 @@ const EPISODES = [
 	['Landfall', 'The tide turns.']
 ];
 
-// status: queued | downloading | importing | imported | failed
-// episodes: what a show's download contains. Sizes in GB, speeds in MB/s.
+// status: queued | downloading | importing | imported | failed | unmatched
+// unmatched: finished, but arrd can't tell which episodes the files are.
+// files: what is in it, in name order.
+//   n: the number in the file's name, if any
+//   pick: 'season:episode', 'none' (not an episode) or '' (not matched)
+//   by: who picked it: 'name' (number and name agree), 'number' or 'you'
+//   why: explains the pick, or why there is none. suggest: a likely pick.
+// episodes: what a show's download contains; left out for a batch of the whole
+// show. Sizes in GB, speeds in MB/s.
+
+/** A batch numbered 01 to 50 through all seasons, with a few things to sort out. */
+function choirFiles() {
+	const file = (label, rest) => ({ name: `[PIKA] Cinder Street Choir ${label} [1080p].mkv`, size: 0.7, ...rest });
+	const files = Array.from({ length: 50 }, (_, i) => {
+		const n = i + 1;
+		const pick = `${Math.floor(i / EPISODES_PER_SEASON) + 1}:${(i % EPISODES_PER_SEASON) + 1}`;
+		const label = `${String(n).padStart(2, '0')} - ${EPISODES[i % EPISODES_PER_SEASON][0]}`;
+		return file(label, { n, pick, by: 'name', why: 'Number and episode name agree' });
+	});
+	files[11] = file('12 - Raincoat', { n: 12, pick: '', suggest: '2:4', why: 'Its number fits S02E04, but that episode is called Oilskin' });
+	files.splice(36, 1);
+	files.push(file('Extra Long Special', { pick: '', suggest: '5:5', why: 'No number in its name. The batch skips 37, which would be S05E05' }));
+	files.push(file('NCOP', { size: 0.1, pick: 'none', why: 'Looks like an opening' }));
+	return files;
+}
+/** The same batch with nothing to go on: no episode names, and numbers no season has. */
+const unreadableFiles = () => Array.from({ length: 50 }, (_, i) => ({ name: `[PIKA] Cinder Street Choir ${201 + i} [1080p].mkv`, size: 0.7, n: 201 + i, pick: '', why: 'The show has no episode with this number' }));
+
 const DOWNLOADS = [
 	{ id: 1, kind: 'movie', item: 2, release: 'Station.2087.2021.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'downloading', percent: 64, size: 11.4, down: 18.2, up: 1.1, eta: '4 min', peers: 42 },
 	{ id: 2, kind: 'show', item: 1, season: 3, episodes: [6, 7, 8], release: 'The.Tidewardens.S03E06-E08.1080p.WEB-DL.H264-MOSS', quality: 'WEBDL-1080p', status: 'downloading', percent: 38, size: 7.6, down: 6.4, up: 0.3, eta: '12 min', peers: 17 },
@@ -66,7 +93,8 @@ const DOWNLOADS = [
 	{ id: 7, kind: 'show', item: 2, season: 4, episodes: [1, 2, 3, 4, 5, 6, 7, 8], release: 'Marrow.Lane.S04.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'imported', size: 34.1, when: '3 days ago' },
 	{ id: 8, kind: 'movie', item: 7, release: 'Copper.Weather.2011.1080p.WEB-DL.H264-FERN', quality: 'WEBDL-1080p', status: 'imported', size: 6.2, when: '5 days ago' },
 	{ id: 9, kind: 'show', item: 5, season: 1, episodes: [1, 2, 3, 4, 5], release: 'Kestrel.and.Vane.S01E01-E05.1080p.WEB-DL.H264-MOSS', quality: 'WEBDL-1080p', status: 'imported', size: 12.8, when: '6 days ago' },
-	{ id: 10, kind: 'movie', item: 9, release: 'A.Winter.for.Magpies.2014.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'imported', size: 10.6, when: '9 days ago' }
+	{ id: 10, kind: 'movie', item: 9, release: 'A.Winter.for.Magpies.2014.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'imported', size: 10.6, when: '9 days ago' },
+	{ id: 11, kind: 'show', item: 10, release: '[PIKA] Cinder Street Choir [1080p WEB-DL x264 Dual-Audio]', quality: 'WEBDL-1080p', status: 'unmatched', size: 35.1, when: 'Today', files: choirFiles() }
 ];
 
 const FOLDERS = {

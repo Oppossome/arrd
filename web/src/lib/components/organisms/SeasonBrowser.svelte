@@ -4,8 +4,8 @@
 	import { EmptyState, EpisodeCard, ErrorMessage, MonitorToggle, SeasonPicker } from '#lib/components/molecules/index.js';
 	import { stillURL } from '#lib/api/client.js';
 	import { episodeCode, formatBytes, formatDate } from '#lib/utils/format.js';
-	import { DOWNLOADS } from '#lib/nav/links.js';
-	import { activeDownloads, activityTone, downloadPercent, activity } from '#lib/domain/downloads.js';
+	import { DOWNLOADS, matchHref } from '#lib/nav/links.js';
+	import { activeDownloads, activityTone, downloadPercent, activity, unmatchedDownloads } from '#lib/domain/downloads.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 	import type { Tone } from '#lib/domain/status.js';
@@ -39,10 +39,13 @@
 		...queries.queue({ seriesId: librarySeriesId }),
 		enabled: librarySeriesId !== undefined
 	}));
+	const byEpisode = (downloads: Download[]) =>
+		new Map(downloads.flatMap((d) => (d.episodes ?? []).map((e): [string, Download] => [e, d])));
 	/** Running downloads by the episode codes they hold. */
-	const running = $derived(
-		new Map(activeDownloads(queue.data ?? []).flatMap((d) => (d.episodes ?? []).map((e): [string, Download] => [e, d])))
-	);
+	const running = $derived(byEpisode(activeDownloads(queue.data ?? [])));
+	/** Downloads whose files the user must match, by the episodes they may hold. */
+	const unmatched = $derived(byEpisode(unmatchedDownloads(queue.data ?? [])));
+	const toMatch = (row: Row) => (row.library?.file_path ? undefined : unmatched.get(episodeCode(season ?? 0, row.number)));
 	const title = $derived(show.data?.title ?? series.data?.title ?? '');
 
 	interface SeasonTab {
@@ -110,6 +113,7 @@
 		!!row.library && !row.library.file_path && !row.library.downloading && row.library.monitored && !!airDate(row) && !upcoming(row);
 	/** What needs saying about an episode; one that is in the library or under way speaks for itself. */
 	function episodeNote(row: Row): { label: string; tone: Tone } | undefined {
+		if (toMatch(row)) return { label: 'Needs matching', tone: 'warning' };
 		if (row.library?.file_path || row.library?.downloading) return undefined;
 		if (upcoming(row)) return { label: `Airs ${formatDate(airDate(row))}`, tone: 'neutral' };
 		if (!row.library) return undefined;
@@ -228,6 +232,7 @@
 						{#snippet actions()}
 							{@const code = episodeCode(season, row.number)}
 							{@const d = running.get(code)}
+							{@const waiting = toMatch(row)}
 							{#if librarySeriesId !== undefined && lib}
 								<MonitorToggle
 									monitored={lib.monitored}
@@ -240,6 +245,8 @@
 									<span>{d.status === 'completed' || d.paused ? activity(d) : `Downloading, ${Math.floor(downloadPercent(d))}%`}</span>
 									<ProgressBar value={downloadPercent(d)} label="{code} progress" tone={activityTone(d)} />
 								</a>
+							{:else if waiting}
+								<Button size="sm" href={matchHref(waiting.id)} aria-label="Match files for {code}">Match…</Button>
 							{:else if lib?.file_path}
 								<Button size="sm" variant="ghost" aria-label="Replace {code}" onclick={() => downloadEpisode(season, row)}>Replace…</Button>
 							{:else if !upcoming(row)}

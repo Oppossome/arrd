@@ -35,6 +35,9 @@ func TestErrorMapping(t *testing.T) {
 		{"POST", "/api/v1/queue/999/pause", "", http.StatusNotFound, ""},
 		{"POST", "/api/v1/queue/999/resume", "", http.StatusNotFound, ""},
 		{"GET", "/api/v1/queue/999/peers", "", http.StatusNotFound, ""},
+		{"GET", "/api/v1/queue/999/files", "", http.StatusNotFound, ""},
+		{"POST", "/api/v1/queue/999/import", `{"files":[{"path":"a.mkv","episode_ids":[1]}]}`, http.StatusNotFound, ""},
+		{"POST", "/api/v1/queue/999/import", `{"files":[]}`, http.StatusBadRequest, "files"},
 		// Checked against openapi.yaml before reaching a handler.
 		{"PUT", "/api/v1/episodes/5", `{"monitored":"yes"}`, http.StatusBadRequest, "monitored"},
 		{"GET", "/api/v1/queue?movie_id=0", "", http.StatusBadRequest, "movie_id"},

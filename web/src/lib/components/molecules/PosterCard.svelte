@@ -8,11 +8,11 @@
 		year?: number;
 		posterSrc?: string;
 		subtitle?: string;
-		/** How many movies or episodes are missing; shown unless a download failed. */
+		/** How many movies or episodes are missing; shown unless a download needs the user. */
 		missing?: number;
 		/** Marks a title that is in the library, on pages that show others too. */
 		inLibrary?: boolean;
-		/** What is under way for it, or a failure. */
+		/** What is under way for it, waits for the user, or failed. */
 		download?: ItemDownload;
 	}
 	let { href, title, year, posterSrc, subtitle, missing = 0, inLibrary = false, download }: Props = $props();
@@ -33,6 +33,8 @@
 		<Poster src={posterSrc} alt={title} />
 		{#if download?.kind === 'failed'}
 			<span class="corner failed">Failed</span>
+		{:else if download?.unmatched !== undefined}
+			<span class="corner missing">Match files</span>
 		{:else if missing > 0}
 			<span class="corner missing">{missing === 1 ? 'Missing' : `${missing} missing`}</span>
 		{:else if inLibrary}

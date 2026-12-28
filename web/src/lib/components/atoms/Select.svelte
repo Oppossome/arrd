@@ -4,13 +4,22 @@
 	interface Props extends Omit<HTMLSelectAttributes, 'value'> {
 		value: V;
 		options: { value: V; label: string }[];
+		/** More options, under headings. */
+		groups?: { label: string; options: { value: V; label: string }[] }[];
 	}
-	let { value = $bindable(), options, ...rest }: Props = $props();
+	let { value = $bindable(), options, groups = [], ...rest }: Props = $props();
 </script>
 
 <select bind:value {...rest}>
 	{#each options as opt (opt.value)}
 		<option value={opt.value}>{opt.label}</option>
+	{/each}
+	{#each groups as group (group.label)}
+		<optgroup label={group.label}>
+			{#each group.options as opt (opt.value)}
+				<option value={opt.value}>{opt.label}</option>
+			{/each}
+		</optgroup>
 	{/each}
 </select>
 

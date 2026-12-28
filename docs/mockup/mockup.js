@@ -176,6 +176,7 @@ function posterCard(kind, item, { discover = false } = {}) {
 		sub.push(item.out ? `Out ${item.out}` : !item.owned ? item.genres[0] : complete ? 'In library' : c.downloading ? 'Downloading' : c.failed ? 'Failed' : c.missing ? 'In library, missing' : 'In library');
 	} else {
 		if (c.failed) corner = '<span class="corner failed">Failed</span>';
+		else if (c.unmatched) corner = '<span class="corner missing">Match files</span>';
 		else if (c.missing) corner = `<span class="corner missing">${kind === 'show' ? `${c.missing} missing` : 'Missing'}</span>`;
 		if (active.length) {
 			const [d] = active;
@@ -418,6 +419,25 @@ function retryButtons(d) {
 	return getButton('Get next best', target, { cls: 'primary', key: 'primary' }) + button('Choose another…', 'sources', target) + button('Dismiss', 'dismiss', d.id, { cls: 'quiet', name: `Dismiss ${downloadName(d)}` });
 }
 
+const matchHref = (d) => `match.html?id=${d.id}`;
+/** What still needs you: files without a match, and files that share one. */
+function filesToCheck(d) {
+	const picks = d.files.map((f) => f.pick).filter((p) => p && p !== 'none');
+	const shared = new Set(picks.filter((p, i) => picks.indexOf(p) !== i));
+	return d.files.filter((f) => !f.pick || shared.has(f.pick));
+}
+function matchReason(d) {
+	const open = filesToCheck(d).length;
+	return open ? `${open} of ${plural(d.files.length, 'file')} ${open === 1 ? 'needs' : 'need'} you to say which episode ${open === 1 ? 'it is' : 'they are'}.` : 'Every file is matched and ready to import.';
+}
+const matchButton = (d) => `<a class="btn primary" data-key="match-${d.id}" href="${matchHref(d)}">Match files…</a>`;
+
+/** Asks for help with a finished download. */
+const matchCallout = (d) => `<div class="callout" role="group" aria-label="Files to match">${icon('alert', 20)}<div>
+	<strong>A download needs your help</strong>
+	<p>${matchReason(d)}</p><p class="mono muted">${escapeHTML(d.release)}</p>
+	<div class="actions">${matchButton(d)}${button('Remove…', 'remove-download', d.id, { cls: 'quiet', name: `Remove ${downloadName(d)}` })}</div></div></div>`;
+
 /** Explains failed downloads and offers the way out. */
 const failureCallout = (d) => `<div class="callout danger" role="group" aria-label="Failed download">${icon('alert', 20)}<div>
 	<strong>${d.episodes ? `${episodeCode(d.season, d.episodes)} failed` : 'The download failed'}</strong>
@@ -455,11 +475,11 @@ function startPage(draw, current = () => document.body.dataset.page) {
 	main.insertAdjacentHTML('beforebegin', '<div class="banner-slot"></div>');
 	const drawAll = () => {
 		const active = activeDownloads().length;
-		const failed = failedDownloads().length;
+		const attention = failedDownloads().length + unmatchedDownloads().length;
 		const page = current();
-		const label = `Downloads, ${active} active${failed ? `, ${failed} failed` : ''}`;
+		const label = `Downloads, ${active} active${attention ? `, ${attention} need attention` : ''}`;
 		render($('.sidebar'), `<a class="brand" href="index.html">arrd</a>
-			<nav aria-label="Main">${NAV.map(([key, href, name, text]) => `<a href="${href}" ${key === page ? 'aria-current="page"' : ''} ${key === 'downloads' ? `aria-label="${label}"` : ''}>${icon(name)}<span>${text}</span>${key === 'downloads' ? `<span class="counts" aria-hidden="true">${failed ? `<b class="count failed">${icon('alert', 11)}${failed}</b>` : ''}${active ? `<b class="count">${active}</b>` : ''}</span>` : ''}</a>`).join('')}</nav>
+			<nav aria-label="Main">${NAV.map(([key, href, name, text]) => `<a href="${href}" ${key === page ? 'aria-current="page"' : ''} ${key === 'downloads' ? `aria-label="${label}"` : ''}>${icon(name)}<span>${text}</span>${key === 'downloads' ? `<span class="counts" aria-hidden="true">${attention ? `<b class="count failed">${icon('alert', 11)}${attention}</b>` : ''}${active ? `<b class="count">${active}</b>` : ''}</span>` : ''}</a>`).join('')}</nav>
 			<div class="side-foot">${vpnStatus()}${speeds()}<button data-act="toast" data-arg="Log out isn’t part of the mockup">${icon('logout', 16)}Log out</button></div>`);
 		render($('.banner-slot'), state.vpnDown ? `<div class="banner" role="alert">${icon('alert')}<span><strong>Downloads and searches stopped.</strong> <a href="settings.html#vpn">The VPN is disconnected</a><span class="more">, and arrd sends nothing outside it</span>.</span>${button('Reconnect', 'reconnect', '', { cls: 'sm' })}</div>` : '');
 		shelves = 0;

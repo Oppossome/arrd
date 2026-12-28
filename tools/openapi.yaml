@@ -1443,6 +1443,40 @@ paths:
         "204": { description: Resumed. }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/queue/{id}/files:
+    get:
+      operationId: listDownloadFiles
+      tags: [queue]
+      description: Only for an unmatched download (409 otherwise).
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      responses:
+        "200":
+          description: The download's video files and which episodes arrd takes them for.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DownloadFiles" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/queue/{id}/import:
+    post:
+      operationId: importDownloadFiles
+      tags: [queue]
+      description: >-
+        Import files of an unmatched download (409 otherwise) as the given
+        episodes, replacing the files those have. Files that are not listed
+        stay in the download's folder. Returns once every file is in place.
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DownloadImport" }
+      responses:
+        "204": { description: Imported. }
+        default: { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     apiKey: { type: apiKey, in: header, name: X-Api-Key }
@@ -1555,7 +1589,8 @@ components:
       enum: [missing, downloading, downloaded, unmonitored, upcoming]
     DownloadStatus:
       type: string
-      enum: [downloading, completed, imported, failed]
+      description: unmatched is completed, but the user must say which episodes its files are.
+      enum: [downloading, completed, unmatched, imported, failed]
     MonitorMode:
       type: string
       enum: [all, future, none]
@@ -1972,6 +2007,49 @@ components:
         completed_at: { type: string }
         imported_at: { type: string }
         progress: { $ref: "#/components/schemas/Progress" }
+    DownloadFiles:
+      type: object
+      additionalProperties: false
+      required: [replaces_files, files]
+      properties:
+        replaces_files: { type: boolean, description: Episodes that already have a file get the one from this download. }
+        files: { type: array, items: { $ref: "#/components/schemas/DownloadFile" } }
+    DownloadFile:
+      type: object
+      additionalProperties: false
+      required: [path, size, episode_ids, reason, left_out]
+      properties:
+        path: { type: string, description: Relative to the download's folder. }
+        size: { type: integer, format: int64 }
+        number: { type: integer, description: The episode number in its name, if that gives no season. }
+        episode_ids:
+          type: array
+          description: The episodes it is matched to; empty if arrd can't tell or it is left out.
+          items: { type: integer, format: int64 }
+        matched_by:
+          type: string
+          description: "What in the name told the episode: a season and episode, the episode's title, or a number alone."
+          enum: [code, title, number]
+        suggested_episode_id: { type: integer, format: int64, description: An episode it may be, to be confirmed by the user. }
+        reason: { type: string, description: "Why it is matched, not matched or left out." }
+        left_out: { type: boolean, description: "Not meant to be imported: an extra, or its episode keeps the file it has." }
+    DownloadImport:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files: { type: array, minItems: 1, items: { $ref: "#/components/schemas/DownloadFilePick" } }
+    DownloadFilePick:
+      type: object
+      additionalProperties: false
+      required: [path, episode_ids]
+      properties:
+        path: { type: string, minLength: 1 }
+        episode_ids:
+          type: array
+          minItems: 1
+          description: Episodes of the download's series, all of one season.
+          items: { type: integer, format: int64, minimum: 1 }
     Peer:
       type: object
       additionalProperties: false

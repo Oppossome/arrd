@@ -14,6 +14,7 @@ export { default as IndexersPanel } from './IndexersPanel.svelte';
 export { default as LibraryGrid } from './LibraryGrid.svelte';
 export { default as LoginForm } from './LoginForm.svelte';
 export { default as LogoutButton } from './LogoutButton.svelte';
+export { default as MatchFilesPanel } from './MatchFilesPanel.svelte';
 export { default as MediaServersPanel } from './MediaServersPanel.svelte';
 export { default as MoreLikeThis } from './MoreLikeThis.svelte';
 export { default as MovieActions } from './MovieActions.svelte';

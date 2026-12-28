@@ -1187,6 +1187,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/queue/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Only for an unmatched download (409 otherwise). */
+        get: operations["listDownloadFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queue/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Import files of an unmatched download (409 otherwise) as the given episodes, replacing the files those have. Files that are not listed stay in the download's folder. Returns once every file is in place. */
+        post: operations["importDownloadFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1208,8 +1242,11 @@ export interface components {
          * @enum {string}
          */
         MovieStatus: "missing" | "downloading" | "downloaded" | "unmonitored" | "upcoming";
-        /** @enum {string} */
-        DownloadStatus: "downloading" | "completed" | "imported" | "failed";
+        /**
+         * @description unmatched is completed, but the user must say which episodes its files are.
+         * @enum {string}
+         */
+        DownloadStatus: "downloading" | "completed" | "unmatched" | "imported" | "failed";
         /** @enum {string} */
         MonitorMode: "all" | "future" | "none";
         /**
@@ -1603,6 +1640,43 @@ export interface components {
             completed_at?: string;
             imported_at?: string;
             progress?: components["schemas"]["Progress"];
+        };
+        DownloadFiles: {
+            /** @description Episodes that already have a file get the one from this download. */
+            replaces_files: boolean;
+            files: components["schemas"]["DownloadFile"][];
+        };
+        DownloadFile: {
+            /** @description Relative to the download's folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** @description The episode number in its name */
+            number?: number;
+            /** @description The episodes it is matched to; empty if arrd can't tell or it is left out. */
+            episode_ids: number[];
+            /**
+             * @description What in the name told the episode: a season and episode, the episode's title, or a number alone.
+             * @enum {string}
+             */
+            matched_by?: "code" | "title" | "number";
+            /**
+             * Format: int64
+             * @description An episode it may be
+             */
+            suggested_episode_id?: number;
+            /** @description Why it is matched, not matched or left out. */
+            reason: string;
+            /** @description Not meant to be imported: an extra, or its episode keeps the file it has. */
+            left_out: boolean;
+        };
+        DownloadImport: {
+            files: components["schemas"]["DownloadFilePick"][];
+        };
+        DownloadFilePick: {
+            path: string;
+            /** @description Episodes of the download's series, all of one season. */
+            episode_ids: number[];
         };
         Peer: {
             ip: string;
@@ -4353,6 +4427,54 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Resumed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDownloadFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The download's video files and which episodes arrd takes them for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadFiles"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    importDownloadFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadImport"];
+            };
+        };
+        responses: {
+            /** @description Imported. */
             204: {
                 headers: {
                     [name: string]: unknown;

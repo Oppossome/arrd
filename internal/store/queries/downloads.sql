@@ -37,8 +37,12 @@ WHERE id = @id;
 
 -- name: MarkDownloadImported :exec
 UPDATE downloads
-SET status = 'imported', imported_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), error = NULL
+SET status = 'imported', imported_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), error = NULL, needs_match = 0
 WHERE id = @id;
+
+-- Leaves a completed download for the user to match its files to episodes.
+-- name: MarkDownloadNeedsMatch :exec
+UPDATE downloads SET needs_match = 1, error = @error WHERE id = @id;
 
 -- name: MarkDownloadFailed :exec
 UPDATE downloads SET status = 'failed', error = @error WHERE id = @id;

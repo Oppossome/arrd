@@ -176,6 +176,8 @@ select:not(.field select):hover { background-color: var(--color-surface-hover); 
 .callout strong { font-size: var(--text-md); }
 .callout .actions { padding-top: var(--space-2); }
 .callout.danger, .failed-row { background: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface)); }
+.failed-row.unmatched { background: var(--color-surface); }
+.failed-row + .failed-row { margin-top: var(--space-3); }
 .callout.danger > .icon { color: var(--color-danger); }
 .notice { align-items: center; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-raised); margin-bottom: var(--space-2); }
 .notice .icon { color: var(--color-warning); }
@@ -303,6 +305,20 @@ textarea { width: 100%; padding: var(--space-2) var(--space-3); border: 1px soli
 #import-bar { position: sticky; bottom: var(--space-4); z-index: 2; }
 #import-bar:empty { display: none; }
 
+/* matching a download's files to episodes */
+.match-intro { display: grid; gap: var(--space-2); }
+.match-more summary { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-height: 2.75rem; border-radius: var(--radius-md); cursor: pointer; }
+.match-more summary::-webkit-details-marker { display: none; }
+.match-more summary .icon { color: var(--color-text-muted); transition: transform var(--transition-fast); }
+.match-more[open] summary .icon { transform: rotate(90deg); }
+.match-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.match-files li:last-child { border-bottom: 0; }
+.match-files .mono { color: var(--color-text); }
+.match-pick { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.match-pick select { flex: 0 1 17rem; }
+.match-done { display: flex; align-items: center; gap: var(--space-2); }
+.match-done .icon { color: var(--color-success); }
+
 /* dialogs and toasts */
 dialog { width: min(52rem, calc(100vw - 2rem)); max-height: 88vh; padding: 0; border: 1px solid var(--color-hairline); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-raised); color: var(--color-text); }
 dialog.narrow { width: min(28rem, calc(100vw - 2rem)); }
@@ -427,6 +443,8 @@ dialog::backdrop { background: var(--color-overlay); }
 	.scan .downloads li { grid-template-columns: minmax(0, 1fr); }
 	.scan .dl-actions { flex-wrap: wrap; }
 	#import-bar { bottom: 4.5rem; }
+	.match-files li { grid-template-columns: minmax(0, 1fr); }
+	.match-pick select { flex: 1 1 12rem; }
 
 	.settings { grid-template-columns: minmax(0, 1fr); }
 	.settings-nav { position: static; }

@@ -34,6 +34,7 @@ type Download struct {
 	ImportedAt      *string
 	IdleSeconds     int64
 	ReplaceExisting bool
+	NeedsMatch      bool
 }
 
 type DownloadItem struct {

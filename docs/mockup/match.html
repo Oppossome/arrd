@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match files · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<main>
+	<header class="page-head"><h1>Match files</h1></header>
+	<div id="match" class="scan"></div>
+	<div id="import-bar"></div>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script>
+	// ?id= is a finished download whose files arrd can't tell apart.
+	const id = Number(query.get('id'));
+	const view = { open: {}, undo: null, imported: null };
+
+	const current = () => state.downloads.find((d) => d.id === id && d.status === 'unmatched');
+	const codeOf = (pick) => {
+		const [season, episode] = pick.split(':').map(Number);
+		return episodeCode(season, [episode]);
+	};
+	const isEpisode = (pick) => Boolean(pick) && pick !== 'none';
+
+	function episodeOptions(show, selected) {
+		return seasonNumbers(show).map((s) => `<optgroup label="Season ${s}">${episodeNumbers.filter((e) => !releaseDate('show', show, s, e)).map((e) => `<option value="${s}:${e}" ${`${s}:${e}` === selected ? 'selected' : ''}>${episodeCode(s, [e])} · ${EPISODES[e - 1][0]}</option>`).join('')}</optgroup>`).join('');
+	}
+
+	function note(show, file, toCheck) {
+		if (toCheck && file.pick) return `<span class="small error">Another file is also ${codeOf(file.pick)}</span>`;
+		if (isEpisode(file.pick) && hasEpisode(show, ...file.pick.split(':').map(Number))) return '<span class="small">Replaces the file you have</span>';
+		return `<span class="small muted">${file.by === 'you' ? 'Your pick' : file.why}</span>`;
+	}
+
+	function fileRow(d, file, toCheck) {
+		const show = find('show', d.item);
+		const i = d.files.indexOf(file);
+		const suggestion = !file.pick && file.suggest ? button(`Use ${codeOf(file.suggest)}`, 'use', i, { cls: 'sm', name: `Use ${codeOf(file.suggest)} for ${escapeHTML(file.name)}` }) : '';
+		return `<li><div class="dl-text"><span class="mono" id="file-${i}">${escapeHTML(file.name)}</span>
+			<span class="facts"><span>${file.size} GB</span>${note(show, file, toCheck)}</span></div>
+			<div class="match-pick">${suggestion}<select data-key="file-${i}" data-file="${i}" aria-labelledby="file-${i}" ${toCheck && file.pick ? 'aria-invalid="true"' : ''}>
+				<option value="">Choose an episode…</option><option value="none" ${file.pick === 'none' ? 'selected' : ''}>Not an episode</option>${episodeOptions(show, file.pick)}</select></div></li>`;
+	}
+
+	/** Files that need nothing from you, folded away. */
+	const folded = (d, key, title, files) => (files.length ? `<details class="match-more" data-more="${key}" ${view.open[key] ? 'open' : ''}><summary>${icon('right')}<h2>${title}</h2><span class="muted">${files.length}</span></summary>
+		<ul class="match-files">${files.map((f) => fileRow(d, f, false)).join('')}</ul></details>` : '');
+
+	function drawFiles(d) {
+		const show = find('show', d.item);
+		const check = filesToCheck(d);
+		const settled = d.files.filter((f) => !check.includes(f));
+		const nothing = check.length === d.files.length && check.every((f) => !f.pick);
+		return `<div class="match-intro"><p>These files are from a download of <a href="${titleHref('show', show.id)}">${show.title}</a>.</p><p class="mono muted">${escapeHTML(d.release)}</p></div>
+			${check.length
+				? `<section class="section" aria-label="To check"><div class="section-head"><h2>To check</h2><span class="muted">${check.length}</span></div>
+					${nothing ? '<p>arrd couldn’t match any of these. Choose the episode for one file, and the rest follow by the numbers in their names.</p>' : ''}
+					<ul class="match-files">${check.map((f) => fileRow(d, f, true)).join('')}</ul></section>`
+				: `<p class="match-done">${icon('check')}Nothing left to check</p>`}
+			${folded(d, 'matched', 'Matched', settled.filter((f) => f.pick !== 'none'))}
+			${folded(d, 'none', 'Not episodes', settled.filter((f) => f.pick === 'none'))}`;
+	}
+
+	function drawBar(d) {
+		const ready = d.files.filter((f) => isEpisode(f.pick)).length;
+		const open = d.files.filter((f) => !f.pick).length;
+		const shared = filesToCheck(d).some((f) => f.pick);
+		const hint = shared ? '<span class="small error">Two files can’t be the same episode</span>' : open && ready ? `<span class="small muted">${plural(open, 'file')} not matched yet, so ${open === 1 ? 'it' : 'they'} won’t be imported</span>` : '';
+		return `<div class="import-bar">${view.undo ? `<div class="actions small"><span>${view.undo.text}</span>${button('Undo', 'undo-pick', '', { cls: 'sm quiet', name: 'Undo your last pick' })}</div>` : ''}
+			<div class="actions">${button(ready ? `Import ${plural(ready, 'episode')}` : 'Nothing to import yet', 'import-matched', '', { cls: 'primary', extra: ready && !shared ? '' : 'aria-disabled="true"' })}${hint}</div></div>`;
+	}
+
+	function draw() {
+		const d = current();
+		if (d) {
+			render($('#match'), drawFiles(d));
+			render($('#import-bar'), drawBar(d));
+			return;
+		}
+		const done = view.imported;
+		render($('#import-bar'), '');
+		render($('#match'), done
+			? `<div class="empty">${icon('check', 28)}<strong>Imported ${plural(done.count, 'episode')} of ${done.show.title}</strong>${done.left ? `<p>${plural(done.left, 'file')} ${done.left === 1 ? 'was' : 'were'} left in the downloads folder.</p>` : ''}
+				<div class="actions"><a class="btn primary" href="${titleHref('show', done.show.id)}">Go to show</a><a class="btn" href="downloads.html">Downloads</a></div></div>`
+			: '<div class="empty"><strong>Nothing to match here</strong><p>This download was imported, replaced or removed.</p><div class="actions"><a class="btn primary" href="downloads.html">Go to downloads</a></div></div>');
+	}
+
+	function setPick(index, pick) {
+		const d = current();
+		const before = structuredClone(d.files);
+		const wasToCheck = filesToCheck(d).includes(d.files[index]);
+		const moved = pickFile(d, index, pick);
+		const what = !pick ? 'Match cleared' : pick === 'none' ? 'Left out one file' : `Set one file to ${codeOf(pick)}`;
+		view.undo = { files: before, index, text: moved ? `${what}, and ${plural(moved, 'other')} followed` : what };
+		changed();
+		const check = filesToCheck(d);
+		// The file may have been folded away: go on to the next one that needs you.
+		if (wasToCheck && !check.includes(d.files[index])) focusKey(check.length ? `file-${d.files.indexOf(check[0])}` : 'import-matched ');
+		announce(`${view.undo.text}. ${check.length ? `${check.length} left to check` : 'Nothing left to check'}`);
+	}
+
+	Object.assign(ACTIONS, {
+		use: (index) => setPick(Number(index), current().files[index].suggest),
+		'undo-pick'() {
+			const { files, index } = view.undo;
+			current().files = files;
+			view.undo = null;
+			changed();
+			focusKey(`file-${index}`);
+			announce('Undone');
+		},
+		'import-matched'() {
+			const d = current();
+			const picks = d.files.map((f) => f.pick).filter(isEpisode);
+			view.imported = { count: picks.length, left: d.files.length - picks.length, show: find('show', d.item) };
+			importMatched(d, picks);
+			scrollTo(0, 0);
+			focusKey(null);
+			announce(`Imported ${plural(picks.length, 'episode')}`);
+		}
+	});
+	document.addEventListener('change', ({ target }) => {
+		if (target.dataset.file) setPick(Number(target.dataset.file), target.value);
+	});
+	document.addEventListener('toggle', ({ target }) => {
+		if (target.dataset?.more) view.open[target.dataset.more] = target.open;
+	}, true);
+	startPage(draw, () => 'downloads');
+</script>
+</body>
+</html>

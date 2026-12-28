@@ -4,8 +4,11 @@
 import { formatETA, formatRate, percent } from '../utils/format';
 import type { Download, ReleaseTarget } from '../api/types';
 
-/** An item's download state: one or more running downloads, or a failure. */
-export type ItemDownload =
+/** An item's download state: running downloads, files waiting to be matched, or a failure. */
+export type ItemDownload = {
+	/** How many episodes are in finished downloads whose files the user must match; absent if there are none. */
+	unmatched?: number;
+} & (
 	| {
 			kind: 'active';
 			/** 0–100 over all the item's running downloads. */
@@ -17,13 +20,15 @@ export type ItemDownload =
 			/** How many episodes the running downloads hold; 0 for movies. */
 			episodes: number;
 	  }
-	| { kind: 'failed' };
+	| { kind: 'unmatched' }
+	| { kind: 'failed' }
+);
 
 export const isActive = (d: Download) => d.status === 'downloading' || d.status === 'completed';
 
 /**
  * Groups downloads by the movie or series they are for. Running downloads
- * win; otherwise an item counts as failed while one of its failures needs
+ * win, then ones to match; otherwise an item counts as failed while one of its failures needs
  * attention (a later download of the same thing clears it).
  */
 export function itemDownloads(rows: Download[]): {
@@ -49,6 +54,8 @@ export function itemDownloads(rows: Download[]): {
 
 function summarizeItem(ds: Download[]): ItemDownload | undefined {
 	const active = ds.filter(isActive);
+	const waiting = unmatchedDownloads(ds);
+	const unmatched = waiting.length > 0 ? { unmatched: countEpisodes(waiting) } : {};
 	if (active.length > 0) {
 		let done = 0;
 		let total = 0;
@@ -64,11 +71,15 @@ function summarizeItem(ds: Download[]): ItemDownload | undefined {
 			percent: percent(done, total),
 			paused: active.every((d) => d.paused),
 			importing: active.every((d) => d.status === 'completed'),
-			episodes: new Set(active.flatMap((d) => d.episodes ?? [])).size
+			episodes: countEpisodes(active),
+			...unmatched
 		};
 	}
+	if (waiting.length > 0) return { kind: 'unmatched', ...unmatched };
 	return needsAttention(ds).length > 0 ? { kind: 'failed' } : undefined;
 }
+
+const countEpisodes = (ds: Download[]) => new Set(ds.flatMap((d) => d.episodes ?? [])).size;
 
 /** Whether two downloads are for the same movie or share an episode. */
 function overlaps(a: Download, b: Download): boolean {
@@ -92,10 +103,15 @@ export function needsAttention(rows: Download[]): Download[] {
 	);
 }
 
+/** Finished downloads whose files the user must match to episodes, newest first. */
+export function unmatchedDownloads(rows: Download[]): Download[] {
+	return rows.filter((d) => d.status === 'unmatched').sort(newestFirst);
+}
+
 /** Downloads that are over and need nothing from the user, newest first. */
 export function pastDownloads(rows: Download[]): Download[] {
 	const attention = new Set(needsAttention(rows).map((d) => d.id));
-	return rows.filter((d) => !isActive(d) && !attention.has(d.id)).sort(newestFirst);
+	return rows.filter((d) => !isActive(d) && d.status !== 'unmatched' && !attention.has(d.id)).sort(newestFirst);
 }
 
 /** Running downloads, newest first. */

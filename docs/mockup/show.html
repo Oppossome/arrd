@@ -39,7 +39,7 @@
 		const target = `show:${s.id}`;
 		const next = nextEpisode(s);
 		const status = s.owned
-			? `<span>${c.have} of ${c.out} episodes</span>${c.downloading > c.replacing ? badge(`${c.downloading - c.replacing} downloading`, 'info') : ''}${c.replacing ? badge(`${c.replacing} replacing`, 'info') : ''}${c.missing ? badge(`${c.missing} missing`, 'warning') : ''}${c.failed ? badge(`${c.failed} failed`, 'danger') : ''}${!s.monitored ? badge('Not monitored') : s.only ? badge(onlyLabel(s.only)) : ''}${next ? `<span class="muted">Next: ${episodeCode(next.season, [next.episode])} airs ${next.date}</span>` : ''}`
+			? `<span>${c.have} of ${c.out} episodes</span>${c.downloading > c.replacing ? badge(`${c.downloading - c.replacing} downloading`, 'info') : ''}${c.replacing ? badge(`${c.replacing} replacing`, 'info') : ''}${c.missing ? badge(`${c.missing} missing`, 'warning') : ''}${c.unmatched ? badge(`${c.unmatched} to match`, 'warning') : ''}${c.failed ? badge(`${c.failed} failed`, 'danger') : ''}${!s.monitored ? badge('Not monitored') : s.only ? badge(onlyLabel(s.only)) : ''}${next ? `<span class="muted">Next: ${episodeCode(next.season, [next.episode])} airs ${next.date}</span>` : ''}`
 			: '';
 		let main = '';
 		if (!s.owned) main = button(`${icon('plus')}Add to library`, 'add', target, { cls: 'primary', key: 'primary' });
@@ -70,10 +70,11 @@
 		const { status, download: d } = statusOf('show', s, season, number);
 		const date = releaseDate('show', s, season, number);
 		const key = `episode-${number}`;
-		const state = { missing: badge('Missing', 'warning'), failed: badge('Failed', 'danger'), unmonitored: badge('Not monitored') }[status] ?? '';
+		const state = { missing: badge('Missing', 'warning'), failed: badge('Failed', 'danger'), unmatched: badge('Needs matching', 'warning'), unmonitored: badge('Not monitored') }[status] ?? '';
 		let actions = '';
 		if (d && isActive(d)) actions = `<a class="ep-progress" data-key="${key}" href="downloads.html" aria-label="${code}: ${d.percent}%, ${d.paused ? 'paused' : 'downloading'}. View download"><span>${d.status === 'importing' ? 'Importing' : d.paused ? `Paused at ${d.percent}%` : d.status === 'queued' ? 'Starting' : `${status === 'have' ? 'Replacing' : 'Downloading'}, ${d.percent}%`}</span>${progress(d.percent, `${code} progress`, activityTone(d))}</a>`;
 		else if (status === 'have') actions = button('Replace…', 'sources', target, { cls: 'sm quiet', key, name: `Replace ${code}` });
+		else if (status === 'unmatched') actions = `<a class="btn sm quiet" data-key="${key}" href="${matchHref(d)}" aria-label="Match files for ${code}">Match…</a>`;
 		else if (!date) actions = (s.owned ? getButton('Get', target, { cls: 'sm', key, name: `Get ${code}` }) : '') + button('Choose…', 'sources', target, { cls: 'sm quiet', name: `Choose a release for ${code}` });
 		return `<li class="${status === 'have' && !d ? 'have' : ''}"><div class="thumb">${artwork({ ...s, art: [['waves', 'hills', 'trees', 'towers'][number % 4], ...s.art.slice(1)] }, true)}</div>
 			<div class="ep-text"><div class="ep-title"><span>${number}</span>${name}${state}${date ? badge(`Airs ${date}`) : ''}</div>
@@ -104,7 +105,7 @@
 	function draw() {
 		const s = show();
 		drawHero(s);
-		render($('#failures'), downloadsOf('show', s).filter((d) => d.status === 'failed').map(failureCallout).join(''));
+		render($('#failures'), downloadsOf('show', s).map((d) => (d.status === 'unmatched' ? matchCallout(d) : d.status === 'failed' ? failureCallout(d) : '')).join(''));
 		drawSeasons(s);
 	}
 	const keepView = () => keepInURL({ season: season === show().seasons ? '' : season, missing: onlyMissing ? '1' : '' });

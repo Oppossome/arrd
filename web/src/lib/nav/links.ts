@@ -17,6 +17,9 @@ export const importHref = (rootFolderId?: number) =>
 /** Everything being downloaded, and what became of past downloads. */
 export const DOWNLOADS = '/downloads';
 
+/** Saying which episodes the files of a download are. */
+export const matchHref = (downloadId: number) => `${DOWNLOADS}/${downloadId}/match`;
+
 const segment = (kind: MediaKind) => (kind === 'movies' ? 'movies' : 'shows');
 
 /** The discover page of a TMDB title: its torrents. */

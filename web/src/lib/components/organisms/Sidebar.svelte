@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Icon, type IconName } from '#lib/components/atoms/index.js';
-	import { activeDownloads, needsAttention } from '#lib/domain/downloads.js';
+	import { activeDownloads, needsAttention, unmatchedDownloads } from '#lib/domain/downloads.js';
 	import { DOWNLOADS, HOME, LIBRARY } from '#lib/nav/links.js';
 	import { queries } from '#lib/api/query.js';
 	import ConnectionStatus from './ConnectionStatus.svelte';
@@ -18,8 +18,12 @@
 	const queue = createQuery(() => queries.queue());
 	const active = $derived(activeDownloads(queue.data ?? []).length);
 	const failed = $derived(needsAttention(queue.data ?? []).length);
+	const unmatched = $derived(unmatchedDownloads(queue.data ?? []).length);
+	const attention = $derived(failed + unmatched);
 	const downloadsLabel = $derived(
-		['Downloads', active > 0 && `${active} active`, failed > 0 && `${failed} failed`].filter(Boolean).join(', ')
+		['Downloads', active > 0 && `${active} active`, failed > 0 && `${failed} failed`, unmatched > 0 && `${unmatched} to match`]
+			.filter(Boolean)
+			.join(', ')
 	);
 	const current = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 </script>
@@ -35,9 +39,11 @@
 			>
 				<Icon name={link.icon} />
 				<span>{link.label}</span>
-				{#if link.href === DOWNLOADS && active + failed > 0}
+				{#if link.href === DOWNLOADS && active + attention > 0}
 					<span class="counts" aria-hidden="true">
-						{#if failed > 0}<span class="count failed"><Icon name="alert" size={11} />{failed}</span>{/if}
+						{#if attention > 0}
+							<span class="count attention" class:failed={failed > 0}><Icon name="alert" size={11} />{attention}</span>
+						{/if}
 						{#if active > 0}<span class="count">{active}</span>{/if}
 					</span>
 				{/if}
@@ -110,7 +116,10 @@
 		font-weight: var(--weight-medium);
 		font-variant-numeric: tabular-nums;
 	}
-	.count.failed {
+	.count.attention {
+		color: var(--color-warning);
+	}
+	.count.attention.failed {
 		color: var(--color-danger);
 	}
 	.footer {
@@ -164,13 +173,17 @@
 			padding: 0 5px;
 			line-height: 1.5;
 		}
-		/* Room for one badge: failures first, else what's active. */
+		/* Room for one badge: what needs attention first, else what's active. */
 		.count > :global(svg),
-		.count.failed + .count {
+		.count.attention + .count {
 			display: none;
 		}
-		.count.failed {
+		.count.attention {
 			border-radius: var(--radius-pill);
+			background: var(--color-warning);
+			color: var(--color-bg);
+		}
+		.count.attention.failed {
 			background: var(--color-danger);
 			color: var(--color-bg);
 		}

@@ -217,6 +217,9 @@ export const api = {
 			),
 		pause: (downloadId: number) => done(http().POST('/api/v1/queue/{id}/pause', id(downloadId))),
 		resume: (downloadId: number) => done(http().POST('/api/v1/queue/{id}/resume', id(downloadId))),
+		files: (downloadId: number) => body(http().GET('/api/v1/queue/{id}/files', id(downloadId))),
+		importFiles: (downloadId: number, input: T.DownloadImport) =>
+			done(http().POST('/api/v1/queue/{id}/import', { ...id(downloadId), body: input })),
 		peers: (downloadId: number) => body(http().GET('/api/v1/queue/{id}/peers', id(downloadId))),
 		throughput: () => body(http().GET('/api/v1/queue/throughput'))
 	},

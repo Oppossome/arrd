@@ -1,9 +1,17 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Button, Checkbox, Heading, Icon, Spinner, Text } from '#lib/components/atoms/index.js';
-	import { ConfirmDialog, DownloadRow, ErrorMessage, FailedDownload, PastDownload } from '#lib/components/molecules/index.js';
+	import { ConfirmDialog, DownloadRow, ErrorMessage, FailedDownload, PastDownload, UnmatchedDownload } from '#lib/components/molecules/index.js';
 	import { queries, useMutation, type QueueFilter } from '#lib/api/query.js';
-	import { activeDownloads, downloadName, isActive, needsAttention, pastDownloads, retryTarget } from '#lib/domain/downloads.js';
+	import {
+		activeDownloads,
+		downloadName,
+		isActive,
+		needsAttention,
+		pastDownloads,
+		retryTarget,
+		unmatchedDownloads
+	} from '#lib/domain/downloads.js';
 	import type { ReleaseTarget, SourcesRequest } from '#lib/domain/releases.js';
 	import { libraryHref } from '#lib/nav/links.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
@@ -20,6 +28,7 @@
 
 	const queue = createQuery(() => queries.queue(filter));
 	const failed = $derived(needsAttention(queue.data ?? []));
+	const unmatched = $derived(unmatchedDownloads(queue.data ?? []));
 	const active = $derived(activeDownloads(queue.data ?? []));
 	const past = $derived(pastDownloads(queue.data ?? []));
 
@@ -78,9 +87,12 @@
 {:else if queue.isPending}
 	{#if !filter}<Spinner label="Loading downloads" />{/if}
 {:else}
-	{#if failed.length > 0}
+	{#if unmatched.length + failed.length > 0}
 		<section aria-label="Needs attention">
 			{#if !filter}<Heading level={2}>Needs attention</Heading>{/if}
+			{#each unmatched as d (d.id)}
+				<UnmatchedDownload download={d} href={href(d)} onremove={() => askRemove(d)} />
+			{/each}
 			{#each failed as d (d.id)}
 				{@const target = targetOf(d)}
 				<FailedDownload
