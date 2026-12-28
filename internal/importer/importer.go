@@ -163,6 +163,37 @@ func Transfer(src, dst string, mode Mode) (Result, error) {
 	}
 }
 
+// replacementSuffix names a new file until it takes the place of dst.
+const replacementSuffix = ".arrd-new"
+
+// Replace places src at dst like Transfer, but takes the place of a file
+// already there. The new file is complete before it is renamed over the old
+// one, so a failure leaves the old file as it was. Callers must know that
+// the file at dst is theirs to replace.
+func Replace(src, dst string, mode Mode) (Result, error) {
+	srcInfo, srcErr := os.Stat(src)
+	if srcErr == nil {
+		if dstInfo, err := os.Stat(dst); err == nil && os.SameFile(srcInfo, dstInfo) {
+			return Result{Method: mode}, nil
+		}
+	}
+	tmp := dst + replacementSuffix
+	res := Result{Method: mode}
+	if _, err := os.Stat(tmp); err != nil || srcErr == nil {
+		// Without src, a leftover tmp is an interrupted move's only copy.
+		if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Result{}, fmt.Errorf("replace: %w", err)
+		}
+		if res, err = Transfer(src, tmp, mode); err != nil {
+			return Result{}, err
+		}
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		return Result{}, fmt.Errorf("replace: %w", err)
+	}
+	return res, nil
+}
+
 // copyFile copies via a temporary name so a crash never leaves a partial
 // file at dst.
 func copyFile(src, dst string) (err error) {
