@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<main>
+	<section class="hero"></section>
+	<div id="failures" class="results-stack"></div>
+	<section class="section" id="seasons" aria-label="Seasons"></section>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script src="sources.js"></script>
+<script>
+	// ?id= picks the show, ?season= the season, ?missing=1 hides what you have.
+	const show = () => find('show', query.get('id')) ?? state.shows[0];
+	document.title = `${show().title} · arrd mockup`;
+	const seasonFromURL = Number(query.get('season'));
+	let season = seasonNumbers(show()).includes(seasonFromURL) ? seasonFromURL : show().seasons;
+	let onlyMissing = query.has('missing');
+
+	const onlyName = (entry) => {
+		const [n, e] = entry.split(':').map(Number);
+		return e ? episodeCode(n, [e]) : `season ${n}`;
+	};
+
+	function onlyLabel(only) {
+		const entries = only.filter((x) => !x.includes(':') || !only.includes(x.split(':')[0]));
+		return entries.length ? `Only ${entries.map(onlyName).join(', ')} monitored` : 'Nothing monitored';
+	}
+
+	function drawHero(s) {
+		const c = tally('show', s);
+		const target = `show:${s.id}`;
+		const next = nextEpisode(s);
+		const status = s.owned
+			? `<span>${c.have} of ${c.out} episodes</span>${c.downloading > c.replacing ? badge(`${c.downloading - c.replacing} downloading`, 'info') : ''}${c.replacing ? badge(`${c.replacing} replacing`, 'info') : ''}${c.missing ? badge(`${c.missing} missing`, 'warning') : ''}${c.failed ? badge(`${c.failed} failed`, 'danger') : ''}${!s.monitored ? badge('Not monitored') : s.only ? badge(onlyLabel(s.only)) : ''}${next ? `<span class="muted">Next: ${episodeCode(next.season, [next.episode])} airs ${next.date}</span>` : ''}`
+			: '';
+		let main = '';
+		if (!s.owned) main = button(`${icon('plus')}Add to library`, 'add', target, { cls: 'primary', key: 'primary' });
+		else if (c.missing || searching.has(target)) main = getButton(`${icon('download')}Get ${c.missing} missing`, target, { cls: 'primary', key: 'primary' });
+		else if (c.downloading) main = '<a class="btn primary" data-key="primary" href="downloads.html">View downloads</a>';
+		const manage = s.owned ? (s.only ? button(`${icon('bookmark')}Monitor all`, 'monitor-all', target) : monitorButton(target, s.monitored, s.title)) + iconButton('trash', `Remove ${s.title} from library`, 'delete', target) : '';
+		render($('.hero'), hero('show', s, status, main + manage));
+	}
+
+	/** The season's buttons say what they cover. */
+	function seasonActions(s, c) {
+		const target = `season:${s.id}:${season}`;
+		if (c.downloading === c.total) return '';
+		if (c.upcoming && c.have === c.out) return ''; // no packs until the season has ended
+		if (c.have === c.total) return button('Replace season…', 'sources', target, { key: 'season' });
+		const wanted = missingEpisodes(s, season).length;
+		if (!wanted) return '';
+		// The hero already offers this when the season is all that's missing.
+		const sameAsHero = c.missing === wanted && tally('show', s).missing === wanted;
+		const label = !s.owned || sameAsHero ? '' : wanted === c.total ? 'Get season' : c.missing === wanted ? `Get ${wanted} missing` : `Get remaining ${wanted}`;
+		return (label ? getButton(label, target, { key: 'season' }) : '') + (c.upcoming ? '' : button('Choose season pack…', 'sources', target));
+	}
+
+	function episodeRow(s, number) {
+		const [name, text] = EPISODES[number - 1];
+		const code = episodeCode(season, [number]);
+		const target = `episode:${s.id}:${season}:${number}`;
+		const { status, download: d } = statusOf('show', s, season, number);
+		const date = releaseDate('show', s, season, number);
+		const key = `episode-${number}`;
+		const state = { missing: badge('Missing', 'warning'), failed: badge('Failed', 'danger'), unmonitored: badge('Not monitored') }[status] ?? '';
+		let actions = '';
+		if (d && isActive(d)) actions = `<a class="ep-progress" data-key="${key}" href="downloads.html" aria-label="${code}: ${d.percent}%, ${d.paused ? 'paused' : 'downloading'}. View download"><span>${d.status === 'importing' ? 'Importing' : d.paused ? `Paused at ${d.percent}%` : d.status === 'queued' ? 'Starting' : `${status === 'have' ? 'Replacing' : 'Downloading'}, ${d.percent}%`}</span>${progress(d.percent, `${code} progress`, activityTone(d))}</a>`;
+		else if (status === 'have') actions = button('Replace…', 'sources', target, { cls: 'sm quiet', key, name: `Replace ${code}` });
+		else if (!date) actions = (s.owned ? getButton('Get', target, { cls: 'sm', key, name: `Get ${code}` }) : '') + button('Choose…', 'sources', target, { cls: 'sm quiet', name: `Choose a release for ${code}` });
+		return `<li class="${status === 'have' && !d ? 'have' : ''}"><div class="thumb">${artwork({ ...s, art: [['waves', 'hills', 'trees', 'towers'][number % 4], ...s.art.slice(1)] }, true)}</div>
+			<div class="ep-text"><div class="ep-title"><span>${number}</span>${name}${state}${date ? badge(`Airs ${date}`) : ''}</div>
+			<span class="facts"><span>${s.runtime}</span>${status === 'have' ? '<span>WEBDL-1080p</span>' : ''}</span><p class="small muted">${text}</p></div>
+			<div class="ep-actions">${actions}</div></li>`;
+	}
+
+	function seasonMonitor(s) {
+		const on = isWanted(s, season);
+		return `<button class="icon-btn" data-act="monitor" data-arg="season:${s.id}:${season}" aria-pressed="${on}" aria-label="Monitor season ${season}" title="${on ? 'Season is monitored' : 'Season is not monitored'}">${icon('bookmark')}</button>`;
+	}
+
+	function drawSeasons(s) {
+		const tabs = seasonNumbers(s).map((n) => {
+			const c = tally('show', s, n);
+			return `<button data-act="season" data-arg="${n}" aria-pressed="${n === season}"><span>Season ${n}${s.owned ? `<span>${c.have}/${c.out}</span>` : ''}</span>
+				${s.owned ? progress((c.have / (c.out || 1)) * 100, `Season ${n}: episodes you have`, c.have === c.out ? 'success' : 'warning') : ''}</button>`;
+		}).join('');
+		const c = tally('show', s, season);
+		const numbers = episodeNumbers.filter((n) => !onlyMissing || !s.owned || statusOf('show', s, season, n).status !== 'have');
+		render($('#seasons'), `<div class="seasons" role="group" aria-label="Season" data-strip>${tabs}</div>
+			<div class="section-head"><h2>Season ${season}</h2>${s.owned && s.monitored ? seasonMonitor(s) : ''}<span class="muted small">${plural(numbers.length, 'episode')}${numbers.length < c.total ? ` of ${c.total}` : ''}</span>
+			${s.owned && c.have < c.total && c.have ? `<button class="chip" data-act="only-missing" aria-pressed="${onlyMissing}">Hide what I have</button>` : ''}
+			<div class="season-actions">${seasonActions(s, c)}</div></div>
+			${numbers.length ? `<ul class="episodes">${numbers.map((n) => episodeRow(s, n)).join('')}</ul>` : `<div class="empty"><strong>You have every episode of season ${season}</strong>${button('Show all episodes', 'only-missing')}</div>`}`);
+	}
+
+	function draw() {
+		const s = show();
+		drawHero(s);
+		render($('#failures'), downloadsOf('show', s).filter((d) => d.status === 'failed').map(failureCallout).join(''));
+		drawSeasons(s);
+	}
+	const keepView = () => keepInURL({ season: season === show().seasons ? '' : season, missing: onlyMissing ? '1' : '' });
+	Object.assign(ACTIONS, {
+		season(n) {
+			season = Number(n);
+			keepView();
+			draw();
+			announce(`Season ${n}`);
+		},
+		'only-missing'() {
+			onlyMissing = !onlyMissing;
+			keepView();
+			draw();
+		}
+	});
+	startPage(draw, () => (show().owned ? 'library' : 'shows'));
+	revealSelected($('.seasons'));
+</script>
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-page="settings">
+<main>
+	<header class="page-head"><h1>Settings</h1></header>
+	<!-- Wide screens show the list beside the open section. Phones show the list, then one section at a time. -->
+	<div class="settings">
+		<nav class="settings-nav" aria-label="Settings sections"></nav>
+		<div class="settings-body">
+			<a class="back" href="#">All settings</a>
+			<h2 class="section-title" tabindex="-1"></h2>
+			<div class="panel" data-panel="general">
+				<section class="section"><h3>TMDB</h3><p class="small muted">Used to look up movies and shows.</p>
+					<ul class="rows"><li>API key <span class="mono muted">••••••••3f9a</span><button class="btn sm end" data-act="toast" data-arg="Would open the key form">Replace…</button></li></ul></section>
+				<section class="section"><h3>App API key</h3><p class="small muted">For scripts and other apps. Regenerating it stops the old key working immediately.</p>
+					<ul class="rows"><li>API key <span class="mono muted">••••••••c204</span><button class="btn sm end" data-act="toast" data-arg="Would ask before regenerating">Regenerate…</button></li></ul></section>
+				<section class="section"><h3>Account</h3><p class="small muted">Changing the password signs out your other sessions.</p>
+					<div class="actions"><button class="btn" data-act="toast" data-arg="Would open the password form">Change password…</button><button class="btn" data-act="toast" data-arg="Log out isn’t part of the mockup" data-key="logout-settings">Log out</button></div></section>
+			</div>
+			<div class="panel" data-panel="network">
+				<p class="small muted">Serve arrd to other devices on your network and announce it as arrd.local. Signing in is still required.</p>
+				<div data-toggles><label class="toggle" for="lan"><span>Allow access from other devices</span><input class="switch" id="lan" type="checkbox" checked data-name="Local network access"></label></div>
+				<p class="small">Open <span class="mono">http://arrd.local:8484</span> from another device.</p>
+			</div>
+			<form class="panel" data-panel="downloads" data-name="Download settings" novalidate>
+				<label class="field"><span>Incomplete downloads</span><input value="/data/downloads/incomplete" required aria-describedby="h-inc"><small id="h-inc">Sources download here</small></label>
+				<label class="field"><span>Completed downloads</span><input value="/data/downloads/complete" required aria-describedby="h-com"><small id="h-com">Finished sources are moved here and keep seeding</small></label>
+				<label class="field"><span>Import mode</span><select><option>Hardlink (no extra space, keeps seeding)</option><option>Copy</option><option>Move (stops seeding)</option></select></label>
+			</form>
+			<form class="panel" data-panel="quality" data-name="Quality settings" novalidate>
+				<div class="pair">
+					<label class="field"><span>Minimum resolution</span><select id="min"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option><option value="2160">2160p</option></select></label>
+					<label class="field"><span>Maximum resolution</span><select id="max"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">2160p</option></select></label>
+				</div>
+				<label class="field"><span>Maximum size (MB per movie or episode)</span><input type="number" min="0" value="0" aria-describedby="h-size"><small id="h-size">0 means unlimited</small></label>
+			</form>
+			<div class="panel" data-panel="folders">
+				<section class="section"><h3>Movies</h3><ul class="rows" id="folders-movie"></ul><div><button class="btn" data-act="toast" data-arg="Would open the folder picker" data-key="add-movie">Add movie folder…</button></div></section>
+				<section class="section"><h3>Shows</h3><ul class="rows" id="folders-show"></ul><div><button class="btn" data-act="toast" data-arg="Would open the folder picker" data-key="add-show">Add show folder…</button></div></section>
+				<p class="small muted">Folders must exist and be writable. Removing one never deletes files. Importing adds the movies and shows already in a folder to your library, without moving or renaming anything.</p>
+			</div>
+			<div class="panel" data-panel="indexers">
+				<section class="section"><h3>Sites to search</h3>
+					<ul class="rows" data-toggles>
+						<li><label class="toggle" for="ix1"><span>Example Site</span><input class="switch" id="ix1" type="checkbox" checked data-name="Example Site"></label><button class="btn sm" data-act="test-indexer" data-arg="Example Site works" aria-label="Test Example Site">Test</button></li>
+						<li><label class="toggle" for="ix2"><span>Sample Tracker</span><input class="switch" id="ix2" type="checkbox" checked data-name="Sample Tracker"></label><button class="btn sm" data-act="test-indexer" data-arg="Sample Tracker works" aria-label="Test Sample Tracker">Test</button></li>
+						<li><label class="toggle" for="ix3"><span>Demo Index<small class="why">Timed out 5 minutes ago</small></span><input class="switch" id="ix3" type="checkbox" checked data-name="Demo Index"></label><button class="btn sm" data-act="test-indexer" data-arg="Demo Index didn’t answer within 30 seconds" aria-label="Test Demo Index">Test</button></li>
+						<li><span class="toggle"><span>Placeholder Index<small>Needs a username and password</small></span></span><button class="btn sm" data-act="toast" data-arg="Would open its settings" aria-label="Set up Placeholder Index">Set up…</button></li>
+					</ul></section>
+				<section class="section"><h3>Site definitions</h3><p class="small muted">Sites come from Cardigann definitions. Upload a .yml file or a .zip of them, then switch on the ones you want.</p>
+					<div class="actions"><button class="btn" data-act="toast" data-arg="Would open the file picker">Upload definitions…</button><button class="btn" data-act="toast" data-arg="Definitions reloaded">Reload from disk</button></div></section>
+			</div>
+			<div class="panel" data-panel="mediaservers">
+				<p class="small muted">Asked to rescan their libraries shortly after an import, so new titles show up right away.</p>
+				<ul class="rows" data-toggles><li><label class="toggle" for="ms1"><span>Living room<small>Jellyfin</small></span><input class="switch" id="ms1" type="checkbox" checked data-name="Living room"></label><button class="btn sm" data-act="toast" data-arg="Living room responded" aria-label="Test Living room">Test</button></li></ul>
+				<div><button class="btn" data-act="toast" data-arg="Would open the media server form">Add media server…</button></div>
+			</div>
+			<div class="panel" data-panel="vpn" id="vpn-panel"></div>
+		</div>
+	</div>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script>
+	const SECTIONS = {
+		general: ['General', 'Keys, password, log out'],
+		network: ['Network', 'Access from other devices'],
+		downloads: ['Downloads', 'Folders and import mode'],
+		quality: ['Quality', 'Resolution and size limits'],
+		folders: ['Folders', 'Where movies and shows live'],
+		indexers: ['Indexers', 'Sites to search'],
+		mediaservers: ['Media servers', 'Rescan after imports'],
+		vpn: ['VPN', 'Tunnel status and provider']
+	};
+	const folders = structuredClone(FOLDERS);
+
+	/* Forms are saved with a button; switches apply at once. Both say so. */
+	const forms = $$('form.panel');
+	const valuesOf = (form) => JSON.stringify($$('input, select', form).map((f) => f.value));
+	for (const form of forms) {
+		form.insertAdjacentHTML('beforeend', `<p class="error" role="alert"></p><div class="save-row"><button class="btn primary">Save</button><button type="button" class="btn" data-discard>Discard changes</button><span class="small" data-note></span></div>`);
+		form.saved = valuesOf(form);
+		form.addEventListener('input', () => updateForm(form));
+		form.addEventListener('submit', (e) => {
+			e.preventDefault();
+			if (!isDirty(form) || problem(form)) return updateForm(form);
+			form.saved = valuesOf(form);
+			updateForm(form);
+			toast(`${form.dataset.name} saved`);
+		});
+		$('[data-discard]', form).addEventListener('click', () => {
+			JSON.parse(form.saved).forEach((value, i) => ($$('input, select', form)[i].value = value));
+			updateForm(form);
+			$('input, select', form).focus();
+		});
+		updateForm(form);
+	}
+	for (const group of $$('[data-toggles]')) group.insertAdjacentHTML('afterend', '<p class="small muted">Switches apply immediately.</p>');
+	document.addEventListener('change', (e) => {
+		if (e.target.dataset.name && e.target.matches('.switch')) toast(`${e.target.dataset.name} turned ${e.target.checked ? 'on' : 'off'}`);
+	});
+
+	function isDirty(form) {
+		return valuesOf(form) !== form.saved;
+	}
+	function problem(form) {
+		if (form.dataset.panel === 'quality') {
+			if (Number($('#min').value) > Number($('#max').value)) return 'Minimum resolution can’t be higher than the maximum.';
+			if (!$('input', form).checkValidity()) return 'Maximum size must be 0 or more.';
+		}
+		return $$('input[required]', form).some((f) => !f.value.trim()) ? 'Enter a folder for both download locations.' : '';
+	}
+	function updateForm(form) {
+		const error = problem(form);
+		const dirty = isDirty(form);
+		if ($('.error', form).textContent !== error) $('.error', form).textContent = error;
+		if (form.dataset.panel === 'quality') for (const id of ['#min', '#max']) $(id).setAttribute('aria-invalid', String(error.startsWith('Minimum')));
+		$('.save-row .primary', form).setAttribute('aria-disabled', String(!dirty || Boolean(error)));
+		$('[data-discard]', form).hidden = !dirty;
+		$('[data-note]', form).textContent = dirty ? 'Unsaved changes' : 'No changes to save';
+		if ($('.settings-nav').children.length) drawNav();
+	}
+	addEventListener('beforeunload', (e) => {
+		if (forms.some(isDirty)) e.preventDefault();
+	});
+
+	const openSection = () => (location.hash.slice(1) in SECTIONS ? location.hash.slice(1) : '');
+	function drawNav() {
+		const current = openSection() || 'general';
+		const unsaved = forms.filter(isDirty).map((f) => f.dataset.panel);
+		render($('.settings-nav'), Object.entries(SECTIONS).map(([key, [label, about]]) => {
+			const [note, tone] = key === 'vpn' && state.vpnDown ? ['Disconnected', 'flag'] : unsaved.includes(key) ? ['Unsaved changes', 'unsaved'] : ['', ''];
+			return `<a href="#${key}" ${key === current ? 'aria-current="true"' : ''}><span>${label}<small class="${tone}">${note || about}</small></span>${icon('right', 16)}</a>`;
+		}).join(''));
+	}
+
+	function drawFolders() {
+		for (const kind of ['movie', 'show']) {
+			render($(`#folders-${kind}`), folders[kind].map((f, i) => `<li><span><span class="mono">${f.path}</span><small>${f.free}</small></span><span class="row-actions"><a class="btn sm" href="import.html?folder=${encodeURIComponent(f.path)}" aria-label="Import existing files from ${f.path}">Import files…</a>${i === 0 ? badge('Default', 'success') : button('Make default', 'folder-default', `${kind}:${i}`, { cls: 'sm', name: `Make ${f.path} the default` })}${iconButton('trash', `Remove ${f.path}`, 'folder-remove', `${kind}:${i}`)}</span></li>`).join(''));
+		}
+	}
+
+	function drawVPN() {
+		const down = state.vpnDown;
+		render($('#vpn-panel'), `<section class="section"><div class="section-head"><h3>Private Internet Access</h3>${badge(down ? 'Disconnected' : 'Connected', down ? 'danger' : 'success')}</div>
+			${down
+				? `<div class="callout danger">${icon('alert', 20)}<div><strong>The tunnel is down</strong><p>The server stopped answering 2 minutes ago. arrd retries every 30 seconds, and downloads and searches wait until it’s back.</p><div class="actions">${button('Reconnect now', 'reconnect', '', { cls: 'primary' })}</div></div></div>`
+				: '<p class="small muted">Searches and downloads go through this tunnel. If it drops, they stop until it’s back.</p>'}
+			<dl class="details"><dt>Server</dt><dd>example-region-01</dd>${down ? '' : '<dt>Forwarded port</dt><dd>40123</dd><dt>Address</dt><dd>10.0.0.2</dd>'}<dt>Last handshake</dt><dd>${down ? '2 minutes ago' : '40 seconds ago'}</dd></dl>
+			<div class="actions">${down ? '' : button('Check public IP', 'toast', 'Traffic leaves from 192.0.2.10')}${button('Change VPN…', 'toast', 'Would open the VPN form')}${button('Remove VPN…', 'vpn-remove', '', { cls: 'danger' })}</div></section>`);
+	}
+
+	function draw() {
+		drawNav();
+		drawFolders();
+		drawVPN();
+	}
+	function showSection(moveFocus) {
+		const current = openSection() || 'general';
+		for (const p of $$('[data-panel]')) p.hidden = p.dataset.panel !== current;
+		$('.settings').classList.toggle('section-open', Boolean(openSection()));
+		$('.section-title').textContent = SECTIONS[current][0];
+		drawNav();
+		if (moveFocus) {
+			scrollTo(0, 0);
+			(openSection() ? $('.section-title') : $('.settings-nav a')).focus({ preventScroll: true });
+		}
+	}
+
+	Object.assign(ACTIONS, {
+		'folder-default'(arg) {
+			const [kind, i] = arg.split(':');
+			folders[kind].unshift(...folders[kind].splice(Number(i), 1));
+			drawFolders();
+			toast(`New ${kind}s go to ${folders[kind][0].path}`);
+		},
+		'folder-remove'(arg) {
+			const [kind, i] = arg.split(':');
+			const { path } = folders[kind][Number(i)];
+			if (Number(i) === 0) return toast(`${path} is in use by titles in your library, so it can’t be removed`);
+			confirmDialog('Remove folder?', `<p>arrd stops using <span class="mono">${path}</span>. No files are deleted.</p>`, 'Remove folder', () => {
+				folders[kind].splice(Number(i), 1);
+				drawFolders();
+				toast(`Removed ${path}`);
+			});
+		},
+		'vpn-remove': () => confirmDialog('Remove the VPN?', '<p>Searches and downloads will use your normal connection, so trackers and peers will see your real IP address.</p>', 'Remove VPN', () => toast('The mockup keeps the VPN so other pages still work'))
+	});
+	addEventListener('hashchange', () => showSection(true));
+	startPage(draw);
+	showSection(false);
+</script>
+</body>
+</html>

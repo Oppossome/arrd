@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discover · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<main>
+	<header class="page-head"><h1></h1></header>
+	<div class="toolbar">
+		<label class="search"><span class="visually-hidden">Search titles</span><input id="find" type="search"></label>
+		<label class="select-label"><span class="visually-hidden">Genre</span><select id="genre"></select></label>
+		<label class="select-label"><span class="visually-hidden">Language</span><select id="lang"></select></label>
+	</div>
+	<div id="results" class="results-stack"></div>
+</main>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script>
+	// Movies and shows share this page; ?kind=shows picks shows.
+	const shows = query.get('kind') === 'shows';
+	const kind = shows ? 'show' : 'movie';
+	const noun = shows ? 'shows' : 'movies';
+	document.title = `${shows ? 'Shows' : 'Movies'} · arrd mockup`;
+	$('h1').textContent = shows ? 'Shows' : 'Movies';
+	$('#find').placeholder = `Search ${noun}`;
+	$('.search').insertAdjacentHTML('afterbegin', icon('search', 16));
+
+	const all = () => (shows ? state.shows : state.movies);
+	const others = () => (shows ? state.movies : state.shows);
+	const options = (label, values) => `<option value="">${label}</option>${[...new Set(values)].sort().map((v) => `<option>${v}</option>`).join('')}`;
+	$('#genre').innerHTML = options('Any genre', all().flatMap((x) => x.genres));
+	$('#lang').innerHTML = options('Any language', all().map((x) => x.lang));
+	$('#find').value = query.get('q') ?? '';
+	$('#genre').value = query.get('genre') ?? '';
+	$('#lang').value = query.get('lang') ?? '';
+
+	const cards = (items, k = kind) => items.map((x) => posterCard(k, x, { discover: true })).join('');
+	const named = (items, text) => items.filter((x) => x.title.toLowerCase().includes(text));
+
+	function found() {
+		const [genre, lang] = [$('#genre').value, $('#lang').value];
+		return named(all(), $('#find').value.trim().toLowerCase()).filter((x) => (!genre || x.genres.includes(genre)) && (!lang || x.lang === lang));
+	}
+
+	function draw() {
+		const text = $('#find').value.trim();
+		if (!text && !$('#genre').value && !$('#lang').value) {
+			const fresh = [...all()].sort((a, b) => b.id - a.id);
+			const liked = all().find((x) => x.owned);
+			const rows = [
+				['Trending this week', fresh],
+				[shows ? 'Airing today' : 'In theaters', fresh.filter((x) => x.year >= 2024 && !x.out).reverse()],
+				!shows && ['Coming soon', all().filter((x) => x.out)],
+				liked && [`Because you have ${liked.title}`, all().filter((x) => x !== liked && x.genres.some((g) => liked.genres.includes(g)))],
+				['Top rated', [...all()].sort((a, b) => b.rating - a.rating)]
+			].filter(Boolean);
+			render($('#results'), rows.map(([title, items]) => shelf(title, cards(items))).join(''));
+			return;
+		}
+		const matches = found();
+		const other = text ? named(others(), text.toLowerCase()) : [];
+		render($('#results'), `${matches.length
+			? `<section class="section" aria-label="Results"><p class="muted small">${plural(matches.length, noun.slice(0, -1))}</p><div class="grid">${cards(matches)}</div></section>`
+			: `<div class="empty"><strong>No ${noun} match</strong>${button('Clear search and filters', 'clear')}</div>`}
+			${other.length ? `<section class="section" aria-label="Other matches"><h2>${shows ? 'Movies' : 'Shows'} matching “${escapeHTML(text)}”</h2><div class="grid">${cards(other, shows ? 'movie' : 'show')}</div></section>` : ''}`);
+	}
+
+	function filterChanged() {
+		keepInURL({ q: $('#find').value.trim(), genre: $('#genre').value, lang: $('#lang').value });
+		draw();
+		announce(plural(found().length, 'result'));
+	}
+	ACTIONS.clear = () => {
+		for (const id of ['#find', '#genre', '#lang']) $(id).value = '';
+		filterChanged();
+		$('#find').focus();
+	};
+	$('#find').addEventListener('input', filterChanged);
+	$('#genre').addEventListener('change', filterChanged);
+	$('#lang').addEventListener('change', filterChanged);
+	startPage(draw, () => noun);
+</script>
+</body>
+</html>

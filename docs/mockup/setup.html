@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up arrd · arrd mockup</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body class="plain setup">
+<main>
+	<p class="brand">arrd</p>
+	<div id="step"></div>
+</main>
+<div class="toasts" role="status"></div>
+<div id="announcer" class="visually-hidden" role="status"></div>
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="mockup.js"></script>
+<script>
+	// The same steps, in the same order, as the app's setup today. New here:
+	// Edit links on the last step, and the offer to import existing files.
+	const draft = {
+		token: '', password: '', password2: '', tmdb: '',
+		incomplete: '/data/downloads/incomplete', complete: '/data/downloads/complete',
+		movies: '/media/movies', shows: '/media/shows', mode: 'hardlink', create: true,
+		vpn: '', user: '', secret: '', region: 'example-region-01', config: '', ip: '',
+		sites: []
+	};
+	const SITES = ['Example Site', 'Sample Tracker', 'Demo Index'];
+	const MODES = { hardlink: 'Hardlink (no extra space, keeps seeding)', copy: 'Copy', move: 'Move (stops seeding)' };
+	const VPNS = { '': 'No VPN', pia: 'Private Internet Access', wireguard: 'WireGuard config' };
+	const REGIONS = ['example-region-01', 'example-region-02'];
+	const view = { step: 0, reviewed: false, busy: '', error: '', field: '' };
+
+	const field = (name, label, { hint = '', type = 'text', auto = 'off' } = {}) =>
+		`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${escapeHTML(draft[name])}" autocomplete="${auto}" ${hint ? `aria-describedby="h-${name}"` : ''} ${view.field === name ? 'aria-invalid="true"' : ''}>${hint ? `<small id="h-${name}">${hint}</small>` : ''}</label>`;
+	const choice = (name, label, options) =>
+		`<label class="field"><span>${label}</span><select name="${name}">${Object.entries(options).map(([value, text]) => `<option value="${value}" ${draft[name] === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`;
+	/** Fails the step, pointing at the field to fix. */
+	const wrong = (name, message) => ({ field: name, error: message });
+
+	const vpnFields = {
+		'': () => '<div class="callout">' + icon('alert', 20) + '<div><strong>Trackers and other peers will see your real address</strong><p>Searches and downloads use your normal connection without a VPN. You can add one later in Settings.</p></div></div>',
+		pia: () => field('user', 'Username', { hint: 'Looks like p1234567' }) + field('secret', 'Password', { type: 'password' }) + choice('region', 'Region', Object.fromEntries(REGIONS.map((r) => [r, r]))),
+		wireguard: () => `<label class="field"><span>WireGuard config</span><textarea name="config" rows="7" class="mono" spellcheck="false" aria-describedby="h-config" ${view.field === 'config' ? 'aria-invalid="true"' : ''}>${escapeHTML(draft.config)}</textarea><small id="h-config">Paste the file your VPN provider gave you</small></label>`
+	};
+
+	const STEPS = [
+		{
+			title: 'Choose a password',
+			body: () => `<p>You’ll use it to sign in to arrd in this browser and on other devices.</p>
+				${field('token', 'Setup token', { hint: 'Printed in the arrd log when it first starts. The link in the log fills it in for you.' })}
+				${field('password', 'Password', { type: 'password', auto: 'new-password', hint: 'At least 8 characters' })}
+				${field('password2', 'Password again', { type: 'password', auto: 'new-password' })}`,
+			check() {
+				if (!draft.token.trim()) return wrong('token', 'Enter the setup token from the arrd log.');
+				if ([...draft.password].length < 8) return wrong('password', 'The password must be at least 8 characters.');
+				if (draft.password !== draft.password2) return wrong('password2', 'The passwords don’t match.');
+			}
+		},
+		{
+			title: 'Connect TMDB',
+			body: () => `<p>arrd uses The Movie Database (TMDB) for titles, episodes and posters. A free key is enough.</p>
+				${field('tmdb', 'TMDB API key', { hint: 'From themoviedb.org, under Settings, API. The key or the read access token both work.' })}
+				<p class="small muted">In the mockup any key works, except “wrong”.</p>`,
+			busy: 'Checking the key…',
+			check: () => (!draft.tmdb.trim() ? wrong('tmdb', 'Enter your TMDB API key.') : draft.tmdb.trim() === 'wrong' ? wrong('tmdb', 'TMDB didn’t accept this key. Check that you copied all of it.') : undefined)
+		},
+		{
+			title: 'Choose folders',
+			body: () => `<section class="section"><h2>Your library</h2><p class="small muted">Already have movies or shows? Choose the folders they’re in. arrd offers to import them after setup.</p>
+				${field('movies', 'Movies')}${field('shows', 'Shows', { hint: 'Leave a folder empty if you don’t need it' })}</section>
+				<section class="section"><h2>Downloads</h2>${field('incomplete', 'Incomplete downloads')}${field('complete', 'Completed downloads', { hint: 'Must be on the same disk as incomplete downloads' })}
+				${choice('mode', 'How files get into your library', MODES)}
+				${toggle('create', 'Create folders that don’t exist yet', draft.create, 'name="create"')}</section>`,
+			check() {
+				for (const name of ['incomplete', 'complete']) if (!draft[name].trim()) return wrong(name, 'Enter a folder for both download locations.');
+				for (const name of ['movies', 'shows', 'incomplete', 'complete']) if (draft[name].trim() && !draft[name].trim().startsWith('/')) return wrong(name, 'Enter the full path, starting with /.');
+				if (!draft.movies.trim() && !draft.shows.trim()) return wrong('movies', 'Enter a folder for movies, shows or both.');
+			}
+		},
+		{
+			title: 'Protect your traffic',
+			body: () => `<p>With a VPN, every search and download goes through it. If it drops, they stop until it’s back.</p>
+				${choice('vpn', 'VPN', VPNS)}${vpnFields[draft.vpn]()}
+				${draft.vpn ? `<div class="actions">${button(view.busy === 'vpn' ? '<span class="spinner" aria-hidden="true"></span>Testing…' : 'Test connection', 'test-vpn', '', { extra: `type="button" ${view.busy ? 'aria-disabled="true"' : ''}` })}${draft.ip ? `<span class="small success">Connected. Traffic leaves from ${draft.ip}.</span>` : ''}</div>` : ''}`,
+			check: () => vpnProblem() ?? (draft.vpn && !draft.ip ? wrong('', 'Test the connection before continuing.') : undefined)
+		},
+		{
+			title: 'Choose sites to search',
+			body: () => `<p>arrd finds releases on these sites, called indexers. Pick at least one, or add them later in Settings.</p>
+				<ul class="rows">${SITES.map((s, i) => `<li>${toggle(`site-${i}`, s, draft.sites.includes(s), `data-site="${s}"`)}</li>`).join('')}
+				<li><span class="toggle"><span>Placeholder Index<small>Needs a username and password</small></span></span>${button('Set up…', 'toast', 'Would open its settings', { cls: 'sm', name: 'Set up Placeholder Index', extra: 'type="button"' })}</li></ul>
+				<p class="small muted">Your site isn’t listed? Upload its Cardigann definition (.yml or .zip).</p>
+				<div>${button('Upload definitions…', 'toast', 'Would open the file picker', { extra: 'type="button"' })}</div>`,
+			check: () => undefined
+		},
+		{
+			title: 'Check and finish',
+			body: () => `<p>You can change all of this later in Settings.</p><ul class="rows review">${[
+				['Movies', draft.movies || 'None', 2], ['Shows', draft.shows || 'None', 2], ['Downloads', `${draft.incomplete}<br>${draft.complete}`, 2], ['Import mode', MODES[draft.mode], 2],
+				['VPN', draft.vpn ? `${VPNS[draft.vpn]}, traffic leaves from ${draft.ip}` : 'None. Searches and downloads use your normal connection.', 3],
+				['Sites', draft.sites.join(', ') || 'None. arrd can’t find anything until you add one.', 4]
+			].map(([label, value, step]) => `<li><span class="muted">${label}</span><span>${value}</span>${button('Edit', 'edit', step, { cls: 'sm quiet', name: `Edit ${label.toLowerCase()}`, extra: 'type="button"', key: `edit-${label}` })}</li>`).join('')}</ul>`,
+			busy: 'Setting up…',
+			check: () => undefined
+		}
+	];
+
+	function vpnProblem() {
+		if (draft.vpn === 'pia' && !draft.user.trim()) return wrong('user', 'Enter your VPN username.');
+		if (draft.vpn === 'pia' && !draft.secret) return wrong('secret', 'Enter your VPN password.');
+		if (draft.vpn === 'wireguard' && !draft.config.trim()) return wrong('config', 'Paste your WireGuard config.');
+	}
+
+	function draw() {
+		const step = STEPS[view.step];
+		const last = view.step === STEPS.length - 1;
+		const next = view.busy === 'next' ? `<span class="spinner" aria-hidden="true"></span>${step.busy}` : last ? 'Finish setup' : view.reviewed ? 'Save and go back' : 'Continue';
+		render($('#step'), `<form class="panel" novalidate><header class="section"><p class="small muted">Step ${view.step + 1} of ${STEPS.length}</p>${progress(((view.step + 1) / STEPS.length) * 100, 'Setup progress')}<h1 tabindex="-1">${step.title}</h1></header>
+			${step.body()}
+			<p class="error" role="alert">${view.error}</p>
+			<div class="save-row">${button(next, 'next', '', { cls: 'primary', extra: view.busy ? 'aria-disabled="true"' : '' })}${view.step && !view.reviewed ? button('Back', 'back', '', { extra: 'type="button"' }) : ''}</div></form>`);
+	}
+
+	function drawDone() {
+		const { found } = scanFolders();
+		render($('#step'), `<div class="panel"><header class="section"><h1 tabindex="-1">arrd is ready</h1></header>
+			${found.length
+				? `<p>There are already movies and shows in your folders: <strong>${plural(found.length, 'title')}</strong>. Import them now, so arrd knows you have them and doesn’t download them again.</p>
+					<div class="save-row"><a class="btn primary" href="import.html">See what was found</a><a class="btn" href="index.html">Not now</a></div>`
+				: '<p>Your folders are empty, so there’s nothing to import. Find something to watch.</p><div class="save-row"><a class="btn primary" href="discover.html">Browse movies</a><a class="btn" href="discover.html?kind=shows">Browse shows</a></div>'}</div>`);
+	}
+
+	function goTo(step) {
+		Object.assign(view, { step, error: '', field: '', busy: '' });
+		draw();
+		scrollTo(0, 0);
+		$('h1').focus({ preventScroll: true });
+	}
+
+	function fail(problem) {
+		Object.assign(view, problem, { busy: '' });
+		draw();
+		(problem.field ? $(`[name="${problem.field}"]`) : $('[data-act="test-vpn"]'))?.focus();
+	}
+
+	function next() {
+		const step = STEPS[view.step];
+		const go = () => {
+			const problem = step.check();
+			if (problem) return fail(problem);
+			if (view.step < STEPS.length - 1) return goTo(view.reviewed ? STEPS.length - 1 : view.step + 1);
+			emptyLibrary();
+			save();
+			drawDone();
+			scrollTo(0, 0);
+			$('h1').focus({ preventScroll: true });
+		};
+		if (!step.busy) return go();
+		Object.assign(view, { busy: 'next', error: '', field: '' });
+		draw();
+		setTimeout(go, 800);
+	}
+
+	Object.assign(ACTIONS, {
+		next: () => {}, // the form's submit does it, so Enter works too
+		back: () => goTo(view.step - 1),
+		edit(step) {
+			view.reviewed = true;
+			goTo(Number(step));
+		},
+		'test-vpn'() {
+			const problem = vpnProblem();
+			if (problem) return fail(problem);
+			Object.assign(view, { busy: 'vpn', error: '', field: '' });
+			draw();
+			setTimeout(() => {
+				view.busy = '';
+				draft.ip = '192.0.2.10';
+				draw();
+				announce(`Connected. Traffic leaves from ${draft.ip}.`);
+			}, 1000);
+		}
+	});
+	document.addEventListener('submit', (e) => {
+		e.preventDefault();
+		if (!view.busy) next();
+	});
+	document.addEventListener('input', ({ target }) => {
+		if (target.dataset.site) draft.sites = SITES.filter((s) => (s === target.dataset.site ? target.checked : draft.sites.includes(s)));
+		else if (target.name) draft[target.name] = target.type === 'checkbox' ? target.checked : target.value;
+		// Changed VPN settings need a new test.
+		if (view.step === 3 && draft.ip) {
+			draft.ip = '';
+			draw();
+		}
+	});
+	document.addEventListener('change', ({ target }) => {
+		if (target.name === 'vpn') {
+			Object.assign(view, { error: '', field: '' });
+			draw();
+		}
+	});
+	draw();
+</script>
+</body>
+</html>
