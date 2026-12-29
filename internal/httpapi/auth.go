@@ -2,58 +2,20 @@ package httpapi
 
 import (
 	"context"
-	"net"
 	"net/http"
-	"strings"
-	"time"
 
 	"generic-arr-project/internal/httpapi/apigen"
+	"generic-arr-project/internal/httpreq"
+	"generic-arr-project/internal/library/auth"
 )
 
-const (
-	sessionCookieName = "arrd_session"
-	sessionCookieAge  = 30 * 24 * time.Hour
-)
+const sessionCookieName = "arrd_session"
 
-func sessionCookie(r *http.Request) string {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil {
-		return ""
-	}
-	return c.Value
-}
-
-// secureRequest reports whether the client reached us over HTTPS, directly
-// or through a TLS-terminating reverse proxy.
-func secureRequest(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-}
+func sessionCookie(r *http.Request) string { return httpreq.Cookie(r, sessionCookieName) }
 
 // sessionCookieFor returns the cookie that signs the client in with token.
 func sessionCookieFor(r *http.Request, token string) *http.Cookie {
-	return &http.Cookie{
-		Name: sessionCookieName, Value: token, Path: "/",
-		MaxAge: int(sessionCookieAge.Seconds()), HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: secureRequest(r),
-	}
-}
-
-// expiredSessionCookie returns the cookie that signs the client out.
-func expiredSessionCookie(r *http.Request) *http.Cookie {
-	return &http.Cookie{
-		Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: secureRequest(r),
-	}
-}
-
-// clientIP is the address used for login rate limiting. Forwarding headers
-// are ignored on purpose: they are trivially spoofed.
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+	return httpreq.SessionCookie(r, sessionCookieName, token, auth.SessionTTL)
 }
 
 // Session reports what the UI should show: setup, login or the app.
@@ -74,7 +36,7 @@ func (h *handlers) Login(ctx context.Context, req apigen.LoginRequestObject) (ap
 		return nil, errSetupRequired
 	}
 	r := httpRequest(ctx)
-	token, err := h.svc.Auth.Login(ctx, req.Body.Password, clientIP(r))
+	token, err := h.svc.Auth.Login(ctx, req.Body.Password, httpreq.ClientIP(r))
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +49,7 @@ func (h *handlers) Logout(ctx context.Context, _ apigen.LogoutRequestObject) (ap
 	if err := h.svc.Auth.Logout(ctx, sessionCookie(r)); err != nil {
 		return nil, err
 	}
-	cookie := expiredSessionCookie(r).String()
+	cookie := httpreq.ExpiredCookie(r, sessionCookieName).String()
 	return apigen.Logout204Response{Headers: apigen.Logout204ResponseHeaders{SetCookie: &cookie}}, nil
 }
 

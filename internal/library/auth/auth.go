@@ -22,7 +22,8 @@ import (
 
 const (
 	minPasswordLength = 8
-	sessionTTL        = 30 * 24 * time.Hour
+	// SessionTTL is how long a session lasts without being used.
+	SessionTTL = 30 * 24 * time.Hour
 	// sessionTouchEvery limits session writes: a request extends the session
 	// at most this often.
 	sessionTouchEvery = time.Minute
@@ -191,7 +192,7 @@ func (s *Service) CreateSession(ctx context.Context, q *db.Queries) (string, err
 	}
 	now := s.now().UTC()
 	if err := q.CreateSession(ctx, db.CreateSessionParams{
-		IDHash: idHash, Now: now.Format(timeLayout), ExpiresAt: now.Add(sessionTTL).Format(timeLayout),
+		IDHash: idHash, Now: now.Format(timeLayout), ExpiresAt: now.Add(SessionTTL).Format(timeLayout),
 	}); err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
@@ -215,7 +216,7 @@ func (s *Service) ValidateSession(ctx context.Context, token string) (bool, erro
 	}
 	if last, err := time.Parse(timeLayout, sess.LastSeenAt); err != nil || now.Sub(last) >= sessionTouchEvery {
 		if err := s.store.TouchSession(ctx, db.TouchSessionParams{
-			IDHash: idHash, Now: now.Format(timeLayout), ExpiresAt: now.Add(sessionTTL).Format(timeLayout),
+			IDHash: idHash, Now: now.Format(timeLayout), ExpiresAt: now.Add(SessionTTL).Format(timeLayout),
 		}); err != nil {
 			s.log.Warn().Err(err).Msg("extend session")
 		}

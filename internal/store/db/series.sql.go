@@ -170,6 +170,44 @@ func (q *Queries) GetSeriesByTMDBID(ctx context.Context, tmdbID int64) (Series, 
 	return i, err
 }
 
+const listAllEpisodes = `-- name: ListAllEpisodes :many
+SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes ORDER BY series_id, season, episode
+`
+
+func (q *Queries) ListAllEpisodes(ctx context.Context) ([]Episode, error) {
+	rows, err := q.db.QueryContext(ctx, listAllEpisodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Episode{}
+	for rows.Next() {
+		var i Episode
+		if err := rows.Scan(
+			&i.ID,
+			&i.SeriesID,
+			&i.Season,
+			&i.Episode,
+			&i.Title,
+			&i.AirDate,
+			&i.Monitored,
+			&i.FilePath,
+			&i.FileQuality,
+			&i.FileSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEpisodes = `-- name: ListEpisodes :many
 SELECT id, series_id, season, episode, title, air_date, monitored, file_path, file_quality, file_size FROM episodes WHERE series_id = ?1 ORDER BY season, episode
 `

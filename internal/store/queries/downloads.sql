@@ -1,6 +1,13 @@
 -- name: ListDownloads :many
 SELECT * FROM downloads ORDER BY added_at DESC, id DESC;
 
+-- Downloads that are running or awaiting import, without those left for the
+-- user to match. Leaves out the large metainfo.
+-- name: ListActiveDownloads :many
+SELECT movie_id, series_id, info_hash, release_title, size, status, paused FROM downloads
+WHERE status IN ('downloading', 'completed') AND needs_match = 0
+ORDER BY added_at DESC, id DESC;
+
 -- name: ListDownloadsByStatus :many
 SELECT * FROM downloads WHERE status = @status ORDER BY id;
 

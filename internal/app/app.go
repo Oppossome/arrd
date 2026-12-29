@@ -18,6 +18,7 @@ import (
 	"generic-arr-project/internal/closer"
 	"generic-arr-project/internal/httpapi"
 	"generic-arr-project/internal/library"
+	"generic-arr-project/internal/seerr"
 	"generic-arr-project/internal/store"
 	"generic-arr-project/web"
 
@@ -32,6 +33,9 @@ const shutdownTimeout = 10 * time.Second
 type Options struct {
 	DataDir string // database, torrent state and suggested default paths
 	Listen  string // HTTP listen address
+	// SeerrListen is an extra address that serves only the Seerr API, at its
+	// usual paths; empty for none. The API is always at /seerr on Listen.
+	SeerrListen string
 	// DefinitionsDir holds Cardigann indexer definitions (*.yml). Missing
 	// means none.
 	DefinitionsDir string
@@ -101,13 +105,23 @@ func Run(ctx context.Context, opts Options, log *zerolog.Logger) (err error) {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: api, ReadHeaderTimeout: 10 * time.Second}
+	seerrAPI, err := seerr.New(svc, log)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: withSeerr(api, seerrAPI), ReadHeaderTimeout: readHeaderTimeout}
 	listener := newExposer(srv, opts.Listen, startMDNSResponder(log), log)
 	defer listener.Close()
 	if err := startListener(ctx, st, listener, log); err != nil {
 		return err
 	}
 	svc.Settings.SetNetworkApplier(listener)
+	var seerrSrv *seerrServer
+	if opts.SeerrListen != "" {
+		if seerrSrv, err = startSeerr(opts.SeerrListen, seerrAPI, log); err != nil {
+			return err
+		}
+	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -122,6 +136,8 @@ func Run(ctx context.Context, opts Options, log *zerolog.Logger) (err error) {
 	select {
 	case err := <-listener.Failed():
 		runErr = fmt.Errorf("http server: %w", err)
+	case err := <-seerrSrv.Failed():
+		runErr = fmt.Errorf("seerr http server: %w", err)
 	case <-ctx.Done():
 		log.Info().Msg("shutting down")
 	}
@@ -130,6 +146,9 @@ func Run(ctx context.Context, opts Options, log *zerolog.Logger) (err error) {
 	defer stop()
 	if err := srv.Shutdown(shutdownCtx); err != nil && runErr == nil {
 		runErr = fmt.Errorf("http shutdown: %w", err)
+	}
+	if err := seerrSrv.Shutdown(shutdownCtx); err != nil && runErr == nil {
+		runErr = fmt.Errorf("seerr http shutdown: %w", err)
 	}
 	wg.Wait()
 	return runErr

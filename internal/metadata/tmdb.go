@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -138,6 +139,7 @@ func (c *TMDB) get(ctx context.Context, path string, params url.Values, out any)
 	if base == "" {
 		base = DefaultTMDBBaseURL
 	}
+	params = maps.Clone(params) // the key must not end up in the caller's
 	if params == nil {
 		params = url.Values{}
 	}
@@ -176,6 +178,16 @@ func (c *TMDB) get(ctx context.Context, path string, params url.Values, out any)
 		return fmt.Errorf("tmdb %s: decode: %w", path, err)
 	}
 	return nil
+}
+
+// Raw fetches a TMDB path ("/movie/1") and returns its JSON object as is, for
+// callers that pass TMDB's own fields on. params may be nil.
+func (c *TMDB) Raw(ctx context.Context, path string, params url.Values) (map[string]any, error) {
+	var out map[string]any
+	if err := c.get(ctx, path, params, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Validate checks that the API key is accepted by TMDB.
