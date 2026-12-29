@@ -8,7 +8,9 @@ Much of this project was written with the help of AI coding tools. A person dire
 
 ## Screenshots
 
-![The library page: movie and show posters, marked where something is missing, failed or downloading](docs/screenshots/library.png)
+[![Trailer: finding a movie, picking a release, and arrd downloading and importing it](docs/screenshots/arrd-trailer.webp)](docs/screenshots/arrd-trailer.mp4)
+
+<sub>Click the trailer for the full-quality version with sound.</sub>
 
 | Discover | Shows | Downloads | Releases |
 | --- | --- | --- | --- |
