@@ -95,7 +95,28 @@ arrd answers the parts of the [Seerr](https://github.com/seerr-team/seerr) API t
 - **URL:** arrd's address followed by `/seerr`, for example `http://192.168.1.10:8484/seerr`.
 - **API key:** the one from arrd's settings. Apps that sign in with a user name instead take any name, with arrd's admin password.
 
-Some apps, such as Home Assistant and Requestrr, only accept a host and port. For those, start arrd with `-seerr-listen 0.0.0.0:5055` (in Docker, set `ARRD_SEERR_LISTEN` and publish the port) and enter port 5055.
+This needs no extra options, also in Docker.
+
+### Apps that only accept a host and port
+
+Some apps, such as Home Assistant and Requestrr, have no place for `/seerr`. Give them a port of their own, which serves only the Seerr API. In Docker, add this to `compose.yaml` and run `docker compose up -d`:
+
+```yaml
+services:
+  arrd:
+    # ...as above, plus:
+    environment:
+      ARRD_SEERR_LISTEN: "0.0.0.0:5055"
+    ports:
+      - "8484:8484"
+      - "5055:5055" # Seerr API
+```
+
+Without Docker, start arrd with `-seerr-listen 0.0.0.0:5055`.
+
+In the app, enter the server's address, port 5055 and the API key. If Seerr already uses port 5055 on the server, publish another one, for example `"5056:5055"`, and enter that.
+
+### Differences from Seerr
 
 arrd has a single user and nothing to approve, so some things differ from Seerr:
 
