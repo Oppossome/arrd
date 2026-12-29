@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"generic-arr-project/internal/closer"
 )
@@ -67,18 +68,50 @@ func PickMovieFile(files []File) (File, error) {
 }
 
 // MovieFolder is "Title (Year)" with characters illegal on common
-// filesystems removed.
+// filesystems removed. A very long title is shortened.
 func MovieFolder(title string, year int) string {
-	name := SanitizeName(title)
+	name := shorten(SanitizeName(title), maxTitleBytes)
 	if year > 0 {
 		name = fmt.Sprintf("%s (%d)", name, year)
 	}
 	return name
 }
 
-// MovieFileName is "Title (Year) [Quality].ext".
+// MovieFileName is "Title (Year) [Quality].ext". It starts with the name of
+// the folder, which Jellyfin needs to tell versions of a movie.
 func MovieFileName(title string, year int, quality, ext string) string {
-	return fmt.Sprintf("%s [%s]%s", MovieFolder(title, year), SanitizeName(quality), strings.ToLower(ext))
+	return MovieFolder(title, year) + fileSuffix(quality, ext)
+}
+
+func fileSuffix(quality, ext string) string {
+	return fmt.Sprintf(" [%s]%s", SanitizeName(quality), strings.ToLower(ext))
+}
+
+const (
+	// maxNameBytes is the longest file or folder name Linux filesystems take.
+	maxNameBytes = 255
+	// maxFileNameBytes leaves room for the temporary names of Replace and
+	// copyFile, which may both apply.
+	maxFileNameBytes = maxNameBytes - len(replacementSuffix) - len(partialSuffix)
+	// maxTitleBytes leaves room in a file name for the year, the episode
+	// numbers, the quality and the extension.
+	maxTitleBytes = 180
+)
+
+// shorten cuts s to at most limit bytes, after a whole word unless that
+// would lose more than half of it.
+func shorten(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	end := max(limit, 0)
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	if space := strings.LastIndexByte(s[:end+1], ' '); space > end/2 {
+		end = space
+	}
+	return strings.TrimRight(s[:end], ". ")
 }
 
 // SanitizeName removes path separators and characters that Windows/SMB
@@ -166,6 +199,9 @@ func Transfer(src, dst string, mode Mode) (Result, error) {
 // replacementSuffix names a new file until it takes the place of dst.
 const replacementSuffix = ".arrd-new"
 
+// partialSuffix names a copy until it is complete.
+const partialSuffix = ".arrd-partial"
+
 // Replace places src at dst like Transfer, but takes the place of a file
 // already there. The new file is complete before it is renamed over the old
 // one, so a failure leaves the old file as it was. Callers must know that
@@ -202,7 +238,7 @@ func copyFile(src, dst string) (err error) {
 		return fmt.Errorf("copy: %w", err)
 	}
 	defer closer.Join(&err, in)
-	tmp := dst + ".arrd-partial"
+	tmp := dst + partialSuffix
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return fmt.Errorf("copy: %w", err)
@@ -241,24 +277,24 @@ func VideoFiles(files []File) []File {
 // SeriesFolder is "Title (Year)", like MovieFolder.
 func SeriesFolder(title string, year int) string { return MovieFolder(title, year) }
 
-// SeasonFolder is "Season 01", or "Specials" for season 0.
+// SeasonFolder is "Season 01". Specials are in "Season 00", the only name for
+// them that both Plex and Jellyfin document.
 func SeasonFolder(season int) string {
-	if season == 0 {
-		return "Specials"
-	}
 	return fmt.Sprintf("Season %02d", season)
 }
 
-// EpisodeFileName is "Series - S01E02 - Title [Quality].ext"; several
-// episodes become "S01E02-E03". An empty episode title is left out.
-func EpisodeFileName(series string, season int, episodes []int, episodeTitle, quality, ext string) string {
+// EpisodeFileName is "Series (Year) - S01E02 - Title [Quality].ext"; several
+// episodes become "S01E02-E03". An empty episode title is left out, and one
+// too long for a file name is shortened.
+func EpisodeFileName(series string, year, season int, episodes []int, episodeTitle, quality, ext string) string {
 	tag := fmt.Sprintf("S%02dE%02d", season, episodes[0])
 	if len(episodes) > 1 {
 		tag += fmt.Sprintf("-E%02d", episodes[len(episodes)-1])
 	}
-	name := SanitizeName(series) + " - " + tag
-	if t := SanitizeName(episodeTitle); t != "" {
-		name += " - " + t
+	const separator = " - "
+	name, suffix := SeriesFolder(series, year)+separator+tag, fileSuffix(quality, ext)
+	if t := shorten(SanitizeName(episodeTitle), maxFileNameBytes-len(name+separator+suffix)); t != "" {
+		name += separator + t
 	}
-	return fmt.Sprintf("%s [%s]%s", name, SanitizeName(quality), strings.ToLower(ext))
+	return name + suffix
 }

@@ -110,3 +110,14 @@ func TestListFiles(t *testing.T) {
 		t.Errorf("unreadable = %q, want the broken link", bad)
 	}
 }
+
+// The names arrd gives files must be readable when a library is scanned.
+func TestReadsOwnNames(t *testing.T) {
+	path := filepath.Join(
+		importer.SeriesFolder("Harbor Watch", 2019), importer.SeasonFolder(0),
+		importer.EpisodeFileName("Harbor Watch", 2019, 0, []int{2, 3}, "Low Tide", "WEBDL-1080p", ".mkv"))
+	info, ok := episodesOf(path)
+	if !ok || info.Season != 0 || !slices.Equal(info.Episodes, []int{2, 3}) || info.Title != "Harbor Watch" || info.Year != 2019 {
+		t.Errorf("episodesOf(%q) = %+v, %v", path, info, ok)
+	}
+}

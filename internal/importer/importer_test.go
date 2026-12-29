@@ -3,7 +3,9 @@ package importer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestPickMovieFile(t *testing.T) {
@@ -147,13 +149,13 @@ func TestCheckWritableDir(t *testing.T) {
 }
 
 func TestTVNames(t *testing.T) {
-	if got := EpisodeFileName("Harbor Watch", 1, []int{2}, "Low Tide?", "WEBDL-1080p", ".MKV"); got != "Harbor Watch - S01E02 - Low Tide [WEBDL-1080p].mkv" {
+	if got := EpisodeFileName("Harbor Watch", 2019, 1, []int{2}, "Low Tide?", "WEBDL-1080p", ".MKV"); got != "Harbor Watch (2019) - S01E02 - Low Tide [WEBDL-1080p].mkv" {
 		t.Errorf("single = %q", got)
 	}
-	if got := EpisodeFileName("Harbor Watch", 1, []int{2, 3}, "", "HDTV-720p", ".mkv"); got != "Harbor Watch - S01E02-E03 [HDTV-720p].mkv" {
+	if got := EpisodeFileName("Harbor Watch", 0, 1, []int{2, 3}, "", "HDTV-720p", ".mkv"); got != "Harbor Watch - S01E02-E03 [HDTV-720p].mkv" {
 		t.Errorf("multi = %q", got)
 	}
-	if SeasonFolder(3) != "Season 03" || SeasonFolder(0) != "Specials" {
+	if SeasonFolder(3) != "Season 03" || SeasonFolder(0) != "Season 00" {
 		t.Error("season folder")
 	}
 	files := VideoFiles([]File{{"a/ep1.mkv", 300 << 20}, {"a/Sample/ep1.mkv", 30 << 20}, {"a/ep1.nfo", 1}, {"a/tiny.mkv", 1 << 20}})
@@ -205,5 +207,77 @@ func TestReplace(t *testing.T) {
 	}
 	if _, err := Replace(filepath.Join(dir, "missing.mkv"), dst, ModeMove); err != nil || read(dst) != "moved" {
 		t.Errorf("interrupted move: err %v, destination %q", err, read(dst))
+	}
+}
+
+func TestLongNames(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("Lantern ", 60))
+	wide := strings.Repeat("灯", 120) // 3 bytes each, no spaces
+	const quality, ext = "Bluray-1080p", ".mkv"
+
+	for name, tc := range map[string]struct {
+		got, prefix, suffix string
+		limit               int
+	}{
+		"episode title":      {EpisodeFileName("Harbor Watch", 2019, 1, []int{10}, long, quality, ext), "Harbor Watch (2019) - S01E10 - Lantern ", "Lantern [Bluray-1080p].mkv", maxFileNameBytes},
+		"wide episode title": {EpisodeFileName("Harbor Watch", 2019, 1, []int{10}, wide, quality, ext), "Harbor Watch (2019) - S01E10 - 灯", "灯 [Bluray-1080p].mkv", maxFileNameBytes},
+		"both titles":        {EpisodeFileName(long, 2019, 1, []int{2, 3}, long, quality, ext), "Lantern ", "Lantern [Bluray-1080p].mkv", maxFileNameBytes},
+		"movie folder":       {MovieFolder(long, 1999), "Lantern ", "Lantern (1999)", maxTitleBytes + len(" (1999)")},
+		"wide series folder": {SeriesFolder(wide, 1999), "灯", "灯 (1999)", maxTitleBytes + len(" (1999)")},
+	} {
+		if len(tc.got) > tc.limit || len(tc.got) < tc.limit-20 {
+			t.Errorf("%s: %d bytes, want just under %d", name, len(tc.got), tc.limit)
+		}
+		if !utf8.ValidString(tc.got) || !strings.HasPrefix(tc.got, tc.prefix) || !strings.HasSuffix(tc.got, tc.suffix) {
+			t.Errorf("%s = %q", name, tc.got)
+		}
+	}
+
+	if got, want := MovieFileName(long, 1999, quality, ext), MovieFolder(long, 1999)+" [Bluray-1080p].mkv"; got != want || len(got) > maxFileNameBytes {
+		t.Errorf("movie file = %q, want %q", got, want)
+	}
+}
+
+func TestShorten(t *testing.T) {
+	for _, tc := range []struct {
+		in    string
+		limit int
+		want  string
+	}{
+		{"Low Tide", 8, "Low Tide"},
+		{"Low Tide Rising", 8, "Low Tide"},
+		{"Low Tide Rising", 11, "Low Tide"},
+		{"Low Tide... Rising", 11, "Low Tide"},
+		{"A Lighthousekeeper", 8, "A Lighth"},
+		{"灯灯", 5, "灯"},
+		{"Low Tide", 0, ""},
+		{"Low Tide", -3, ""},
+	} {
+		if got := shorten(tc.in, tc.limit); got != tc.want {
+			t.Errorf("shorten(%q, %d) = %q, want %q", tc.in, tc.limit, got, tc.want)
+		}
+	}
+}
+
+// The longest names must work on a real filesystem, temporary names included.
+func TestLongNamesImport(t *testing.T) {
+	for _, mode := range []Mode{ModeHardlink, ModeCopy, ModeMove} {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "new.mkv")
+		title := strings.Repeat("x", 300)
+		name := EpisodeFileName("Harbor Watch", 2020, 1, []int{10}, title, "Bluray-1080p", ".mkv")
+		if len(name) != maxFileNameBytes {
+			t.Fatalf("name is %d bytes, want %d", len(name), maxFileNameBytes)
+		}
+		dst := filepath.Join(dir, SeriesFolder(title, 2020), name)
+		for _, place := range []func(string, string, Mode) (Result, error){Transfer, Replace} {
+			writeFile(t, src, "new")
+			if _, err := place(src, dst, mode); err != nil {
+				t.Errorf("%s: %v", mode, err)
+			}
+			if err := os.RemoveAll(filepath.Dir(dst)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

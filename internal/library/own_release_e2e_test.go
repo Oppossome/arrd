@@ -275,7 +275,7 @@ func TestReplaceKeepsFilesStillNeeded(t *testing.T) {
 	}
 
 	// Someone else's file is in the way of episode 3.
-	inTheWay := filepath.Join(season, "Harbor Watch - S01E03 - Fog Bank [WEBDL-720p].mkv")
+	inTheWay := filepath.Join(season, "Harbor Watch (2019) - S01E03 - Fog Bank [WEBDL-720p].mkv")
 	if err := os.WriteFile(inTheWay, []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}

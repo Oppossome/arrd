@@ -95,7 +95,7 @@ func TestSeriesEndToEnd(t *testing.T) {
 	showDir := filepath.Join(base, "TV", "Harbor Watch (2019)")
 	eps := episodes()
 	for code, title := range map[string]string{"S01E01": "Pilot", "S01E02": "Low Tide", "S01E03": "Fog Bank"} {
-		want := filepath.Join(showDir, "Season 01", fmt.Sprintf("Harbor Watch - %s - %s [WEBDL-1080p].mkv", code, title))
+		want := filepath.Join(showDir, "Season 01", fmt.Sprintf("Harbor Watch (2019) - %s - %s [WEBDL-1080p].mkv", code, title))
 		if eps[code].FilePath == nil || *eps[code].FilePath != want {
 			t.Errorf("%s file = %v, want %s", code, eps[code].FilePath, want)
 			continue
@@ -128,7 +128,7 @@ func TestSeriesEndToEnd(t *testing.T) {
 	libtest.WantRescans(t, svc, jellyfin, 2)
 
 	eps = episodes()
-	want := filepath.Join(showDir, "Season 02", "Harbor Watch - S02E01 - Return [WEBDL-1080p].mkv")
+	want := filepath.Join(showDir, "Season 02", "Harbor Watch (2019) - S02E01 - Return [WEBDL-1080p].mkv")
 	if *eps["S02E01"].FilePath != want {
 		t.Errorf("S02E01 file = %s, want %s", *eps["S02E01"].FilePath, want)
 	}
