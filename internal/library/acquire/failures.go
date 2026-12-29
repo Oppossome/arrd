@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"generic-arr-project/internal/library/apperr"
 	"generic-arr-project/internal/library/media"
 	"generic-arr-project/internal/store/db"
 	"generic-arr-project/internal/torrent"
@@ -288,10 +289,11 @@ func (s *Service) nextBestEpisodes(ctx context.Context, episodes []db.Episode) e
 	return errors.Join(errs...)
 }
 
-// replaceFailedRow says which earlier download to forget so the release
-// with infoHash can be downloaded again: a failed one, if the user chose
-// it. A release arrd chose is refused if it failed before.
-func (s *Service) replaceFailedRow(ctx context.Context, infoHash string, by chooser) (*db.Download, error) {
+// earlierDownload says which earlier download to forget so the release with
+// infoHash can be downloaded again, if the user chose it: one that failed, or
+// one that was imported and whose files may have been replaced since. A
+// release arrd chose is refused if it failed before.
+func (s *Service) earlierDownload(ctx context.Context, infoHash string, by chooser) (*db.Download, error) {
 	if by == byArrd {
 		history, err := s.failureHistory(ctx)
 		if err != nil {
@@ -309,8 +311,8 @@ func (s *Service) replaceFailedRow(ctx context.Context, infoHash string, by choo
 		}
 		return nil, fmt.Errorf("check downloads: %w", err)
 	}
-	if row.Status != media.DownloadFailed {
-		return nil, nil // adding it reports the conflict
+	if row.Status != media.DownloadFailed && row.Status != media.DownloadImported {
+		return nil, apperr.Conflict("This release is already in your downloads.")
 	}
 	return &row, nil
 }

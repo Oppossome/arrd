@@ -29,8 +29,10 @@
 		 * header that stays in view while the releases scroll.
 		 */
 		heading?: string;
+		/** Called once a release, found or the user's own, is being downloaded. */
+		ongrabbed?: () => void;
 	}
-	let { target, auto = false, heading }: Props = $props();
+	let { target, auto = false, heading, ongrabbed }: Props = $props();
 
 	// The search runs once started (at once with auto). activeText is the
 	// user's own query; '' means arrd's.
@@ -85,7 +87,10 @@
 	function grab(r: ReleaseResult) {
 		grabbing = keyOf(r);
 		const opts = {
-			onSuccess: () => toasts.push('success', `Grabbed ${r.title}`),
+			onSuccess: () => {
+				toasts.push('success', `Grabbed ${r.title}`);
+				ongrabbed?.();
+			},
 			onSettled: () => (grabbing = null)
 		};
 		grabRelease.mutate({ target, release: r }, opts);
@@ -108,6 +113,7 @@
 				onSuccess: () => {
 					addingOwn = false;
 					toasts.push('success', 'Added your release');
+					ongrabbed?.();
 				}
 			}
 		);

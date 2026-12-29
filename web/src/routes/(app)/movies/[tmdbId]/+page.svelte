@@ -22,6 +22,6 @@
 
 <SourcesDialog title={sources?.title} onclose={() => (sources = null)}>
 	{#snippet children(heading)}
-		{#if sources}<ReleaseTable target={sources.target} {heading} auto />{/if}
+		{#if sources}<ReleaseTable target={sources.target} {heading} auto ongrabbed={() => (sources = null)} />{/if}
 	{/snippet}
 </SourcesDialog>

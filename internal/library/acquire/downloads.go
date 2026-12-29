@@ -195,7 +195,7 @@ func (s *Service) add(ctx context.Context, target grabTarget, a addition) (Downl
 	if err != nil {
 		return Download{}, err
 	}
-	earlier, err := s.replaceFailedRow(ctx, id.InfoHash, target.by)
+	earlier, err := s.earlierDownload(ctx, id.InfoHash, target.by)
 	if err != nil {
 		return Download{}, err
 	}
@@ -209,9 +209,14 @@ func (s *Service) add(ctx context.Context, target grabTarget, a addition) (Downl
 }
 
 // addAndRecord adds a release to the engine and records it, in place of
-// earlier (nil: none), a failed download of the same torrent.
+// earlier (nil: none), a finished or failed download of the same torrent.
 func (s *Service) addAndRecord(ctx context.Context, eng *torrent.Engine, target grabTarget, a addition, dirs settings.DownloadSettings, earlier *db.Download) (Download, error) {
 	if earlier != nil {
+		if earlier.Status == media.DownloadImported && seedDataPresent(*earlier) {
+			// Its files are still there: use them, and download only what is
+			// missing from them.
+			dirs.IncompleteDir, dirs.CompleteDir = earlier.CompleteDir, earlier.CompleteDir
+		}
 		if err := s.dropTorrent(ctx, eng, earlier.InfoHash); err != nil {
 			return Download{}, err
 		}
