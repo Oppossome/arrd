@@ -56,7 +56,7 @@ INSERT INTO downloads (
     ?1, ?2, ?3, ?4, ?5, ?6, ?7,
     ?8, ?9, ?10, ?11, ?12
 )
-RETURNING id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match
+RETURNING id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match, uploaded_bytes, seeded_seconds, seeding_stopped
 `
 
 type CreateDownloadParams struct {
@@ -112,6 +112,9 @@ func (q *Queries) CreateDownload(ctx context.Context, arg CreateDownloadParams) 
 		&i.IdleSeconds,
 		&i.ReplaceExisting,
 		&i.NeedsMatch,
+		&i.UploadedBytes,
+		&i.SeededSeconds,
+		&i.SeedingStopped,
 	)
 	return i, err
 }
@@ -129,7 +132,7 @@ func (q *Queries) DeleteDownload(ctx context.Context, id int64) (int64, error) {
 }
 
 const getDownload = `-- name: GetDownload :one
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match FROM downloads WHERE id = ?1
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match, uploaded_bytes, seeded_seconds, seeding_stopped FROM downloads WHERE id = ?1
 `
 
 func (q *Queries) GetDownload(ctx context.Context, id int64) (Download, error) {
@@ -157,12 +160,15 @@ func (q *Queries) GetDownload(ctx context.Context, id int64) (Download, error) {
 		&i.IdleSeconds,
 		&i.ReplaceExisting,
 		&i.NeedsMatch,
+		&i.UploadedBytes,
+		&i.SeededSeconds,
+		&i.SeedingStopped,
 	)
 	return i, err
 }
 
 const getDownloadByInfoHash = `-- name: GetDownloadByInfoHash :one
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match FROM downloads WHERE info_hash = ?1
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match, uploaded_bytes, seeded_seconds, seeding_stopped FROM downloads WHERE info_hash = ?1
 `
 
 func (q *Queries) GetDownloadByInfoHash(ctx context.Context, infoHash string) (Download, error) {
@@ -190,6 +196,9 @@ func (q *Queries) GetDownloadByInfoHash(ctx context.Context, infoHash string) (D
 		&i.IdleSeconds,
 		&i.ReplaceExisting,
 		&i.NeedsMatch,
+		&i.UploadedBytes,
+		&i.SeededSeconds,
+		&i.SeedingStopped,
 	)
 	return i, err
 }
@@ -371,7 +380,7 @@ func (q *Queries) ListDownloadItemMovies(ctx context.Context, downloadID int64) 
 }
 
 const listDownloads = `-- name: ListDownloads :many
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match FROM downloads ORDER BY added_at DESC, id DESC
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match, uploaded_bytes, seeded_seconds, seeding_stopped FROM downloads ORDER BY added_at DESC, id DESC
 `
 
 func (q *Queries) ListDownloads(ctx context.Context) ([]Download, error) {
@@ -405,6 +414,9 @@ func (q *Queries) ListDownloads(ctx context.Context) ([]Download, error) {
 			&i.IdleSeconds,
 			&i.ReplaceExisting,
 			&i.NeedsMatch,
+			&i.UploadedBytes,
+			&i.SeededSeconds,
+			&i.SeedingStopped,
 		); err != nil {
 			return nil, err
 		}
@@ -420,7 +432,7 @@ func (q *Queries) ListDownloads(ctx context.Context) ([]Download, error) {
 }
 
 const listDownloadsByStatus = `-- name: ListDownloadsByStatus :many
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match FROM downloads WHERE status = ?1 ORDER BY id
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match, uploaded_bytes, seeded_seconds, seeding_stopped FROM downloads WHERE status = ?1 ORDER BY id
 `
 
 func (q *Queries) ListDownloadsByStatus(ctx context.Context, status string) ([]Download, error) {
@@ -454,6 +466,9 @@ func (q *Queries) ListDownloadsByStatus(ctx context.Context, status string) ([]D
 			&i.IdleSeconds,
 			&i.ReplaceExisting,
 			&i.NeedsMatch,
+			&i.UploadedBytes,
+			&i.SeededSeconds,
+			&i.SeedingStopped,
 		); err != nil {
 			return nil, err
 		}
@@ -469,7 +484,7 @@ func (q *Queries) ListDownloadsByStatus(ctx context.Context, status string) ([]D
 }
 
 const listDownloadsForMovie = `-- name: ListDownloadsForMovie :many
-SELECT d.id, d.movie_id, d.series_id, d.indexer_id, d.info_hash, d.release_title, d.quality, d.size, d.magnet, d.metainfo, d.incomplete_dir, d.complete_dir, d.status, d.paused, d.error, d.added_at, d.completed_at, d.imported_at, d.idle_seconds, d.replace_existing, d.needs_match FROM downloads d
+SELECT d.id, d.movie_id, d.series_id, d.indexer_id, d.info_hash, d.release_title, d.quality, d.size, d.magnet, d.metainfo, d.incomplete_dir, d.complete_dir, d.status, d.paused, d.error, d.added_at, d.completed_at, d.imported_at, d.idle_seconds, d.replace_existing, d.needs_match, d.uploaded_bytes, d.seeded_seconds, d.seeding_stopped FROM downloads d
 WHERE d.movie_id = ?1
    OR d.id IN (SELECT di.download_id FROM download_items di WHERE di.movie_id = ?1)
 ORDER BY d.id DESC
@@ -507,6 +522,9 @@ func (q *Queries) ListDownloadsForMovie(ctx context.Context, movieID *int64) ([]
 			&i.IdleSeconds,
 			&i.ReplaceExisting,
 			&i.NeedsMatch,
+			&i.UploadedBytes,
+			&i.SeededSeconds,
+			&i.SeedingStopped,
 		); err != nil {
 			return nil, err
 		}
@@ -522,7 +540,7 @@ func (q *Queries) ListDownloadsForMovie(ctx context.Context, movieID *int64) ([]
 }
 
 const listDownloadsForSeries = `-- name: ListDownloadsForSeries :many
-SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match FROM downloads WHERE series_id = ?1 ORDER BY id DESC
+SELECT id, movie_id, series_id, indexer_id, info_hash, release_title, quality, size, magnet, metainfo, incomplete_dir, complete_dir, status, paused, error, added_at, completed_at, imported_at, idle_seconds, replace_existing, needs_match, uploaded_bytes, seeded_seconds, seeding_stopped FROM downloads WHERE series_id = ?1 ORDER BY id DESC
 `
 
 func (q *Queries) ListDownloadsForSeries(ctx context.Context, seriesID *int64) ([]Download, error) {
@@ -556,6 +574,50 @@ func (q *Queries) ListDownloadsForSeries(ctx context.Context, seriesID *int64) (
 			&i.IdleSeconds,
 			&i.ReplaceExisting,
 			&i.NeedsMatch,
+			&i.UploadedBytes,
+			&i.SeededSeconds,
+			&i.SeedingStopped,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSeedingDownloads = `-- name: ListSeedingDownloads :many
+SELECT id, info_hash, status, uploaded_bytes, seeded_seconds FROM downloads WHERE seeding_stopped = 0
+`
+
+type ListSeedingDownloadsRow struct {
+	ID            int64
+	InfoHash      string
+	Status        string
+	UploadedBytes int64
+	SeededSeconds int64
+}
+
+func (q *Queries) ListSeedingDownloads(ctx context.Context) ([]ListSeedingDownloadsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSeedingDownloads)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSeedingDownloadsRow{}
+	for rows.Next() {
+		var i ListSeedingDownloadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.InfoHash,
+			&i.Status,
+			&i.UploadedBytes,
+			&i.SeededSeconds,
 		); err != nil {
 			return nil, err
 		}
@@ -618,6 +680,21 @@ type MarkDownloadNeedsMatchParams struct {
 // Leaves a completed download for the user to match its files to episodes.
 func (q *Queries) MarkDownloadNeedsMatch(ctx context.Context, arg MarkDownloadNeedsMatchParams) error {
 	_, err := q.db.ExecContext(ctx, markDownloadNeedsMatch, arg.Error, arg.ID)
+	return err
+}
+
+const saveSeeding = `-- name: SaveSeeding :exec
+UPDATE downloads SET uploaded_bytes = ?1, seeded_seconds = ?2 WHERE id = ?3
+`
+
+type SaveSeedingParams struct {
+	UploadedBytes int64
+	SeededSeconds int64
+	ID            int64
+}
+
+func (q *Queries) SaveSeeding(ctx context.Context, arg SaveSeedingParams) error {
+	_, err := q.db.ExecContext(ctx, saveSeeding, arg.UploadedBytes, arg.SeededSeconds, arg.ID)
 	return err
 }
 
@@ -697,5 +774,22 @@ func (q *Queries) SetDownloadRelease(ctx context.Context, arg SetDownloadRelease
 		arg.Size,
 		arg.ID,
 	)
+	return err
+}
+
+const stopSeeding = `-- name: StopSeeding :exec
+UPDATE downloads
+SET uploaded_bytes = ?1, seeded_seconds = ?2, seeding_stopped = 1
+WHERE id = ?3
+`
+
+type StopSeedingParams struct {
+	UploadedBytes int64
+	SeededSeconds int64
+	ID            int64
+}
+
+func (q *Queries) StopSeeding(ctx context.Context, arg StopSeedingParams) error {
+	_, err := q.db.ExecContext(ctx, stopSeeding, arg.UploadedBytes, arg.SeededSeconds, arg.ID)
 	return err
 }

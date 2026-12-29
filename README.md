@@ -24,7 +24,7 @@ Much of this project was written with the help of AI coding tools. A person dire
 - **Download without a separate client.** Torrent traffic can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
 - **Recover from bad releases.** When a release arrd picked stalls for 6 hours or contains no usable video, arrd tries the next best one.
 - **Work with Seerr apps.** Apps made for Seerr, Overseerr or Jellyseerr can search, request and follow titles in arrd.
-- **Import and keep seeding.** Files are renamed into your library by hardlink, copy or move. Plex and Jellyfin can be told to rescan.
+- **Import and keep seeding.** Files are renamed into your library by hardlink, copy or move. Seeding can stop at a ratio or time, and upload speed can be limited. Plex and Jellyfin can be told to rescan.
 
 ## Quick start
 

@@ -22,5 +22,6 @@ sql:
           tmdb_id: TMDBID
           tvdb_id: TVDBID
           max_size_mb: MaxSizeMB
+          upload_limit_kb: UploadLimitKB
           tmdb_api_key: TMDBAPIKey
           expose_lan: ExposeLAN

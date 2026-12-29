@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"generic-arr-project/internal/importer"
 	"generic-arr-project/internal/library/apperr"
@@ -144,6 +145,65 @@ func (s *Service) HardlinkWarnings(ctx context.Context, set DownloadSettings) []
 		}
 	}
 	return warnings
+}
+
+// SeedingSettings limit uploading; 0 = unlimited. An imported download stops
+// seeding at the first limit it reaches.
+type SeedingSettings struct {
+	RatioLimit     float64 `json:"ratio_limit"` // uploaded data / size of the download
+	TimeLimitHours int64   `json:"time_limit_hours"`
+	UploadLimitKB  int64   `json:"upload_limit_kb"` // KiB/s, all downloads together
+}
+
+// Bounds that keep the limits from overflowing when converted.
+const (
+	maxSeedRatio     = 10_000
+	maxSeedHours     = 100 * 365 * 24
+	maxUploadLimitKB = 1 << 30 // 1 TiB/s
+)
+
+// UploadLimitBytes is the upload limit in bytes per second.
+func (s SeedingSettings) UploadLimitBytes() int64 { return s.UploadLimitKB << 10 }
+
+// Reached reports whether a download of size bytes has seeded enough.
+func (s SeedingSettings) Reached(uploaded, size int64, seeded time.Duration) bool {
+	if s.TimeLimitHours > 0 && seeded >= time.Duration(s.TimeLimitHours)*time.Hour {
+		return true
+	}
+	return s.RatioLimit > 0 && size > 0 && float64(uploaded) >= s.RatioLimit*float64(size)
+}
+
+func seedingSettingsFromRow(r db.DownloadSetting) SeedingSettings {
+	return SeedingSettings{RatioLimit: r.SeedRatioLimit, TimeLimitHours: r.SeedTimeLimitHours, UploadLimitKB: r.UploadLimitKB}
+}
+
+// SeedingSettings returns the current seeding limits.
+func (s *Service) SeedingSettings(ctx context.Context) (SeedingSettings, error) {
+	row, err := s.store.GetDownloadSettings(ctx)
+	if err != nil {
+		return SeedingSettings{}, fmt.Errorf("load seeding settings: %w", err)
+	}
+	return seedingSettingsFromRow(row), nil
+}
+
+// UpdateSeedingSettings validates and saves seeding limits.
+func (s *Service) UpdateSeedingSettings(ctx context.Context, in SeedingSettings) (SeedingSettings, error) {
+	if in.RatioLimit < 0 || in.RatioLimit > maxSeedRatio {
+		return SeedingSettings{}, apperr.Invalid("ratio_limit", "must be between 0 (unlimited) and %d", maxSeedRatio)
+	}
+	if in.TimeLimitHours < 0 || in.TimeLimitHours > maxSeedHours {
+		return SeedingSettings{}, apperr.Invalid("time_limit_hours", "must be between 0 (unlimited) and %d", maxSeedHours)
+	}
+	if in.UploadLimitKB < 0 || in.UploadLimitKB > maxUploadLimitKB {
+		return SeedingSettings{}, apperr.Invalid("upload_limit_kb", "must be between 0 (unlimited) and %d", maxUploadLimitKB)
+	}
+	row, err := s.store.UpdateSeedingSettings(ctx, db.UpdateSeedingSettingsParams{
+		SeedRatioLimit: in.RatioLimit, SeedTimeLimitHours: in.TimeLimitHours, UploadLimitKB: in.UploadLimitKB,
+	})
+	if err != nil {
+		return SeedingSettings{}, fmt.Errorf("save seeding settings: %w", err)
+	}
+	return seedingSettingsFromRow(row), nil
 }
 
 // QualitySettings are the global release-selection limits.

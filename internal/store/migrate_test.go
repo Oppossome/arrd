@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"generic-arr-project/internal/store/db"
@@ -185,5 +186,36 @@ VALUES (1, 20, 'aaaa', 'Harbor Watch', 'WEBDL-1080p', 'magnet:?a', '/i', '/c', '
 	}
 	if d, err := st.GetDownload(ctx, 1); err != nil || d.NeedsMatch || d.Error != nil {
 		t.Errorf("imported download = %+v, %v", d, err)
+	}
+}
+
+// TestUpgradeFromVersion5 checks that settings from before 0006 get no
+// seeding limits, and that old downloads keep seeding until one is reached.
+func TestUpgradeFromVersion5(t *testing.T) {
+	ctx := context.Background()
+	st, _ := upgradeFrom(t, 5, `
+INSERT INTO download_settings (id, incomplete_dir, complete_dir) VALUES (1, '/i', '/c');
+INSERT INTO downloads (id, info_hash, release_title, quality, magnet, incomplete_dir, complete_dir, status)
+VALUES (1, 'aaaa', 'Harbor Watch', 'WEBDL-1080p', 'magnet:?a', '/i', '/c', 'imported');`)
+
+	set, err := st.GetDownloadSettings(ctx)
+	if err != nil || set.SeedRatioLimit != 0 || set.SeedTimeLimitHours != 0 || set.UploadLimitKB != 0 {
+		t.Errorf("old settings = %+v, %v", set, err)
+	}
+	if rows, err := st.ListSeedingDownloads(ctx); err != nil || len(rows) != 1 || rows[0].UploadedBytes != 0 || rows[0].SeededSeconds != 0 {
+		t.Errorf("seeding = %+v, %v", rows, err)
+	}
+	if err := st.StopSeeding(ctx, db.StopSeedingParams{ID: 1, UploadedBytes: 7, SeededSeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := st.ListSeedingDownloads(ctx); err != nil || len(rows) != 0 {
+		t.Errorf("seeding after the limit = %+v, %v", rows, err)
+	}
+
+	// The list must not read the large rows.
+	var id, parent, unused int
+	var plan string
+	if err := st.DB.QueryRowContext(ctx, `EXPLAIN QUERY PLAN SELECT id, info_hash, status, uploaded_bytes, seeded_seconds FROM downloads WHERE seeding_stopped = 0`).Scan(&id, &parent, &unused, &plan); err != nil || !strings.Contains(plan, "COVERING INDEX downloads_seeding") {
+		t.Errorf("query plan = %q, %v", plan, err)
 	}
 }

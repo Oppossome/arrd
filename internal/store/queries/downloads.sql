@@ -104,3 +104,14 @@ UPDATE downloads SET release_title = @release_title, quality = @quality, size = 
 -- name: CountFileUses :one
 SELECT (SELECT COUNT(*) FROM movies m WHERE m.file_path = @file_path)
      + (SELECT COUNT(*) FROM episodes e WHERE e.file_path = @file_path) AS uses;
+
+-- name: ListSeedingDownloads :many
+SELECT id, info_hash, status, uploaded_bytes, seeded_seconds FROM downloads WHERE seeding_stopped = 0;
+
+-- name: SaveSeeding :exec
+UPDATE downloads SET uploaded_bytes = @uploaded_bytes, seeded_seconds = @seeded_seconds WHERE id = @id;
+
+-- name: StopSeeding :exec
+UPDATE downloads
+SET uploaded_bytes = @uploaded_bytes, seeded_seconds = @seeded_seconds, seeding_stopped = 1
+WHERE id = @id;

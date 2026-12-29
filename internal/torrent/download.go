@@ -135,6 +135,21 @@ func (d *Download) Progress() Progress {
 	return p
 }
 
+// Uploaded is how many bytes of the torrent's data were sent to peers since
+// it was added to the engine.
+func (d *Download) Uploaded() int64 {
+	s := d.t.Stats()
+	return s.BytesWrittenData.Int64()
+}
+
+// Size is the size of the torrent's data; 0 until metadata is known.
+func (d *Download) Size() int64 {
+	if !d.HaveInfo() {
+		return 0
+	}
+	return d.t.Length()
+}
+
 // minETARate is the slowest download rate (bytes/s) an ETA is shown for.
 const minETARate = 1
 

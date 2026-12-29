@@ -235,6 +235,8 @@ export const api = {
 			done(http().PUT('/api/v1/settings/password', { body: { current_password, new_password } })),
 		downloads: () => body(http().GET('/api/v1/settings/downloads')),
 		updateDownloads: (s: T.DownloadSettings) => body(http().PUT('/api/v1/settings/downloads', { body: s })),
+		seeding: () => body(http().GET('/api/v1/settings/seeding')),
+		updateSeeding: (s: T.SeedingSettings) => body(http().PUT('/api/v1/settings/seeding', { body: s })),
 		quality: () => body(http().GET('/api/v1/settings/quality')),
 		updateQuality: (q: T.QualitySettings) => body(http().PUT('/api/v1/settings/quality', { body: q })),
 		vpn: () => body(http().GET('/api/v1/settings/vpn')),

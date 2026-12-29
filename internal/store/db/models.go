@@ -35,6 +35,9 @@ type Download struct {
 	IdleSeconds     int64
 	ReplaceExisting bool
 	NeedsMatch      bool
+	UploadedBytes   int64
+	SeededSeconds   int64
+	SeedingStopped  bool
 }
 
 type DownloadItem struct {
@@ -44,10 +47,13 @@ type DownloadItem struct {
 }
 
 type DownloadSetting struct {
-	ID            int64
-	IncompleteDir string
-	CompleteDir   string
-	ImportMode    string
+	ID                 int64
+	IncompleteDir      string
+	CompleteDir        string
+	ImportMode         string
+	SeedRatioLimit     float64
+	SeedTimeLimitHours int64
+	UploadLimitKB      int64
 }
 
 type Episode struct {

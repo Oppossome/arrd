@@ -26,6 +26,30 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSeedingSettingsRoundTrip(t *testing.T) {
+	srv, _ := newTestServer(t)
+	const path = "/api/v1/settings/seeding"
+	want := func(step string, code int, body map[string]any, ratio, hours, kb float64) {
+		t.Helper()
+		if code != http.StatusOK || body["ratio_limit"] != ratio || body["time_limit_hours"] != hours || body["upload_limit_kb"] != kb {
+			t.Fatalf("%s = %d %v", step, code, body)
+		}
+	}
+	code, body := do(t, srv, "GET", path, "", true)
+	want("defaults", code, body, 0, 0, 0)
+	code, body = do(t, srv, "PUT", path, `{"ratio_limit":1.25,"time_limit_hours":72,"upload_limit_kb":500}`, true)
+	want("put", code, body, 1.25, 72, 500)
+	code, body = do(t, srv, "GET", path, "", true)
+	want("get", code, body, 1.25, 72, 500)
+
+	if code, _ := do(t, srv, "PUT", path, `{"ratio_limit":1}`, true); code != http.StatusBadRequest {
+		t.Errorf("put without every limit = %d, want 400", code)
+	}
+	if code, _ := do(t, srv, "PUT", path, `{"ratio_limit":-1,"time_limit_hours":0,"upload_limit_kb":0}`, true); code/100 != 4 {
+		t.Errorf("negative ratio = %d, want a client error", code)
+	}
+}
+
 // stubNetwork applies LAN settings without touching sockets.
 type stubNetwork struct{ lan bool }
 

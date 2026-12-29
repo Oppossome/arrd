@@ -64,6 +64,22 @@ func (h *handlers) PutDownloadSettings(ctx context.Context, req apigen.PutDownlo
 	return apigen.PutDownloadSettings200JSONResponse(toAPISettingsUpdate(out)), nil
 }
 
+func (h *handlers) GetSeedingSettings(ctx context.Context, _ apigen.GetSeedingSettingsRequestObject) (apigen.GetSeedingSettingsResponseObject, error) {
+	s, err := h.svc.Settings.SeedingSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetSeedingSettings200JSONResponse(s), nil
+}
+
+func (h *handlers) PutSeedingSettings(ctx context.Context, req apigen.PutSeedingSettingsRequestObject) (apigen.PutSeedingSettingsResponseObject, error) {
+	out, err := h.svc.Settings.UpdateSeedingSettings(ctx, settings.SeedingSettings(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PutSeedingSettings200JSONResponse(out), nil
+}
+
 func (h *handlers) GetQualitySettings(ctx context.Context, _ apigen.GetQualitySettingsRequestObject) (apigen.GetQualitySettingsResponseObject, error) {
 	s, err := h.svc.Settings.QualitySettings(ctx)
 	if err != nil {

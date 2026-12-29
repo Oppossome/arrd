@@ -21,6 +21,7 @@ export { default as MovieActions } from './MovieActions.svelte';
 export { default as MovieFile } from './MovieFile.svelte';
 export { default as NetworkSettingsForm } from './NetworkSettingsForm.svelte';
 export { default as PeerPopover } from './PeerPopover.svelte';
+export { default as SeedingSettingsForm } from './SeedingSettingsForm.svelte';
 export { default as QualitySettingsForm } from './QualitySettingsForm.svelte';
 export { default as RecommendationRows } from './RecommendationRows.svelte';
 export { default as ReleaseTable } from './ReleaseTable.svelte';
