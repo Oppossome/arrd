@@ -198,6 +198,43 @@ func TestChosenReleaseReplacesFile(t *testing.T) {
 	}
 	waitFor(t, svc, "the second replacement", func() bool { return status(t, svc, otherHD) == media.DownloadImported })
 	wantOnly(second, 52)
+
+	// Back to the first release: it is still seeding, so its files are used
+	// where they are.
+	goBack := func(name string) {
+		t.Helper()
+		earlier, _ := downloadNamed(t, svc, name)
+		dl, err := svc.Acquire.Grab(ctx, target, releaseNamed(t, svc, target, name))
+		if err != nil {
+			t.Fatalf("back to %s: %v", name, err)
+		}
+		waitFor(t, svc, "going back to "+name, func() bool { return status(t, svc, name) == media.DownloadImported })
+		if queue, _ := svc.Acquire.Queue(ctx, acquire.QueueFilter{}); len(queue) != 3 || dl.ID == earlier.ID {
+			t.Fatalf("queue = %+v, want the new download in place of %d", queue, earlier.ID)
+		}
+	}
+	data := filepath.Join(base, "complete", goodName, "movie.mkv")
+	before, err := os.Stat(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goBack(goodName)
+	wantOnly(first, 60)
+	if after, err := os.Stat(data); err != nil || !os.SameFile(before, after) {
+		t.Errorf("the files were downloaded again (%v)", err)
+	}
+
+	// With its files gone, wholly or in part, it is downloaded again.
+	if err := os.RemoveAll(filepath.Join(base, "complete", hdName)); err != nil {
+		t.Fatal(err)
+	}
+	goBack(hdName)
+	wantOnly(second, 55)
+	if err := os.Remove(data); err != nil {
+		t.Fatal(err)
+	}
+	goBack(goodName)
+	wantOnly(first, 60)
 }
 
 // A file that holds several episodes stays until all of them have been

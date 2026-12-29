@@ -1,9 +1,31 @@
 <script lang="ts">
 	import { Toast } from '#lib/components/molecules/index.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
+
+	let host = $state<HTMLDivElement>();
+
+	// A modal dialog covers everything outside it, whatever its z-index, and
+	// keeps it from being clicked. So the toasts live in the innermost open
+	// dialog, and go back where they were once it closes.
+	$effect(() => {
+		const el = host;
+		const home = el?.parentElement;
+		if (!el || !home) return;
+		const place = () => {
+			const parent = [...document.querySelectorAll('dialog[open]')].at(-1) ?? home;
+			if (el.parentElement !== parent) parent.append(el);
+		};
+		place();
+		const observer = new MutationObserver(place);
+		observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
+		return () => {
+			observer.disconnect();
+			el.remove();
+		};
+	});
 </script>
 
-<div class="toasts" aria-live="polite">
+<div bind:this={host} class="toasts" aria-live="polite">
 	{#each toasts.items as t (t.id)}
 		<Toast kind={t.kind} text={t.text} ondismiss={() => toasts.dismiss(t.id)} />
 	{/each}

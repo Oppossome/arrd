@@ -46,7 +46,8 @@ describe('ReleaseTable', () => {
 			indexer_failures: [{ indexer_id: 2, indexer: 'broken', error: 'connection refused' }]
 		});
 		const target = { kind: 'movie' as const, tmdb_id: 900001 };
-		renderWithClient(ReleaseTable, { target });
+		const ongrabbed = vi.fn();
+		renderWithClient(ReleaseTable, { target, ongrabbed });
 
 		// Nothing is fetched until the user asks.
 		expect(fetch).not.toHaveBeenCalled();
@@ -61,6 +62,21 @@ describe('ReleaseTable', () => {
 		await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/grabs', expect.objectContaining({ method: 'POST' })));
 		expect(grabBody().target).toEqual(target);
 		expect(grabBody().release.title).toBe('The.Glass.Orchard.1999.1080p.BluRay.x264-QUILL');
+		await waitFor(() => expect(ongrabbed).toHaveBeenCalledOnce());
+	});
+
+	it('does not report a grab that failed', async () => {
+		mockFetch({
+			'GET /api/v1/releases': () => Response.json({ query: 'x', releases: [release({})], indexer_failures: [] }),
+			'POST /api/v1/grabs': () => Response.json({ error: 'This release is already in your downloads.' }, { status: 409 })
+		});
+		const ongrabbed = vi.fn();
+		renderWithClient(ReleaseTable, { target: { kind: 'movie' as const, tmdb_id: 900001 }, auto: true, ongrabbed });
+
+		const button = await screen.findByRole('button', { name: 'Grab' });
+		await fireEvent.click(button);
+		await waitFor(() => expect(button).toBeEnabled());
+		expect(ongrabbed).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -98,7 +114,8 @@ describe('ReleaseTable', () => {
 					: Response.json({ id: 1 }, { status: 201 });
 			}
 		});
-		const { container } = renderWithClient(ReleaseTable, { target });
+		const ongrabbed = vi.fn();
+		const { container } = renderWithClient(ReleaseTable, { target, ongrabbed });
 		expect(screen.getByText('Any file you already have for this is deleted once the new one is imported.')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Add your own…' }));
@@ -108,6 +125,7 @@ describe('ReleaseTable', () => {
 		expect(await screen.findByText('That isn’t a complete magnet link.')).toBeInTheDocument();
 		expect(magnet).toHaveAttribute('aria-invalid', 'true');
 		expect(bodies[0]).toEqual({ target, magnet: 'https://example.invalid' });
+		expect(ongrabbed).not.toHaveBeenCalled();
 
 		// Choosing a file replaces the link.
 		const file = new File([new Uint8Array([0, 255, 100])], 'mine.torrent');
@@ -116,6 +134,7 @@ describe('ReleaseTable', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
 		await waitFor(() => expect(screen.queryByLabelText('Magnet link')).not.toBeInTheDocument());
 		expect(bodies[1]).toEqual({ target, torrent: 'AP9k' });
+		expect(ongrabbed).toHaveBeenCalledOnce();
 	});
 
 	it('puts its heading, search and sort controls in one header', async () => {
