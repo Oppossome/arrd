@@ -8,7 +8,7 @@ Much of this project was written with the help of AI coding tools. A person dire
 
 ## Screenshots
 
-![The library page: movie and show posters, marked where something is missing, failed or downloading](docs/screenshots/library.png)
+![Trailer: finding a movie, picking a release, and arrd downloading and importing it](docs/screenshots/arrd-trailer.webp)
 
 | Discover | Shows | Downloads | Releases |
 | --- | --- | --- | --- |
