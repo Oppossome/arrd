@@ -177,8 +177,16 @@ func (s *Service) EnsureMovieIn(ctx context.Context, tmdbID int64, rootFolderID 
 	return m.ID, nil
 }
 
-// EnsureSeries returns the library id of a TMDB series, adding it unmonitored.
+// EnsureSeries returns the library id of a TMDB series, adding it unmonitored
+// in the default TV root folder.
 func (s *Service) EnsureSeries(ctx context.Context, tmdbID int64) (int64, error) {
+	return s.EnsureSeriesIn(ctx, tmdbID, nil)
+}
+
+// EnsureSeriesIn returns the library id of a TMDB series, adding it
+// unmonitored in rootFolderID (nil: the default TV root folder). A series
+// already in the library stays where it is.
+func (s *Service) EnsureSeriesIn(ctx context.Context, tmdbID int64, rootFolderID *int64) (int64, error) {
 	row, err := s.store.GetSeriesByTMDBID(ctx, tmdbID)
 	if err == nil {
 		return row.ID, nil
@@ -186,7 +194,7 @@ func (s *Service) EnsureSeries(ctx context.Context, tmdbID int64) (int64, error)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("check library: %w", err)
 	}
-	sr, err := s.AddSeries(ctx, AddSeriesInput{TMDBID: tmdbID, Monitor: MonitorNone})
+	sr, err := s.AddSeries(ctx, AddSeriesInput{TMDBID: tmdbID, RootFolderID: rootFolderID, Monitor: MonitorNone})
 	var ce *apperr.ConflictError
 	if errors.As(err, &ce) {
 		if row, err := s.store.GetSeriesByTMDBID(ctx, tmdbID); err == nil {

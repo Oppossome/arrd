@@ -48,6 +48,13 @@ type SeasonStatus struct {
 	Complete   bool `json:"complete"` // every aired episode has a file
 }
 
+// AllDownloaded reports whether every episode has a file, including those
+// that Complete leaves out for not having aired.
+func (st SeasonStatus) AllDownloaded() bool { return st.Downloaded >= st.Episodes }
+
+// Requested reports whether arrd is asked to get season st of s.
+func (s Series) Requested(st SeasonStatus) bool { return s.Monitored && st.Monitored > 0 }
+
 // Episode is one episode in the library.
 type Episode struct {
 	ID          int64   `json:"id"`
@@ -228,13 +235,19 @@ func (s *Service) AddSeries(ctx context.Context, in AddSeriesInput) (Series, err
 	}
 	s.log.Info().Int64("series", row.ID).Str("title", row.Title).Int("seasons", len(seasons)).Msg("series added")
 	if in.Search && in.Monitor != MonitorNone {
-		go func() {
-			if err := s.searcher.SearchNewSeries(context.WithoutCancel(ctx), row.ID); err != nil {
-				s.log.Warn().Int64("series", row.ID).Err(err).Msg("search after add")
-			}
-		}()
+		s.searchSeriesInBackground(ctx, row.ID)
 	}
 	return s.SeriesDetail(ctx, row.ID)
+}
+
+// searchSeriesInBackground searches for a series' wanted episodes without
+// keeping the caller waiting. The outcome is visible in the queue and logs.
+func (s *Service) searchSeriesInBackground(ctx context.Context, id int64) {
+	go func() {
+		if err := s.searcher.SearchNewSeries(context.WithoutCancel(ctx), id); err != nil {
+			s.log.Warn().Int64("series", id).Err(err).Msg("background search")
+		}
+	}()
 }
 
 // fetchSeries loads a series and every season's episodes from TMDB.
@@ -352,13 +365,17 @@ func (s *Service) SeriesList(ctx context.Context) ([]Series, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list series: %w", err)
 	}
+	all, err := s.store.ListAllEpisodes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list episodes: %w", err)
+	}
+	episodes := make(map[int64][]db.Episode, len(rows))
+	for _, e := range all {
+		episodes[e.SeriesID] = append(episodes[e.SeriesID], e)
+	}
 	out := make([]Series, 0, len(rows))
 	for _, r := range rows {
-		eps, err := s.store.ListEpisodes(ctx, r.ID)
-		if err != nil {
-			return nil, fmt.Errorf("list episodes: %w", err)
-		}
-		out = append(out, s.seriesFromRow(r, eps))
+		out = append(out, s.seriesFromRow(r, episodes[r.ID]))
 	}
 	return out, nil
 }

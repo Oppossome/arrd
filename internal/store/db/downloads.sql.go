@@ -194,6 +194,55 @@ func (q *Queries) GetDownloadByInfoHash(ctx context.Context, infoHash string) (D
 	return i, err
 }
 
+const listActiveDownloads = `-- name: ListActiveDownloads :many
+SELECT movie_id, series_id, info_hash, release_title, size, status, paused FROM downloads
+WHERE status IN ('downloading', 'completed') AND needs_match = 0
+ORDER BY added_at DESC, id DESC
+`
+
+type ListActiveDownloadsRow struct {
+	MovieID      *int64
+	SeriesID     *int64
+	InfoHash     string
+	ReleaseTitle string
+	Size         int64
+	Status       string
+	Paused       bool
+}
+
+// Downloads that are running or awaiting import, without those left for the
+// user to match. Leaves out the large metainfo.
+func (q *Queries) ListActiveDownloads(ctx context.Context) ([]ListActiveDownloadsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveDownloads)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveDownloadsRow{}
+	for rows.Next() {
+		var i ListActiveDownloadsRow
+		if err := rows.Scan(
+			&i.MovieID,
+			&i.SeriesID,
+			&i.InfoHash,
+			&i.ReleaseTitle,
+			&i.Size,
+			&i.Status,
+			&i.Paused,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveItemIDs = `-- name: ListActiveItemIDs :many
 SELECT DISTINCT di.movie_id, di.episode_id FROM download_items di
 JOIN downloads d ON d.id = di.download_id

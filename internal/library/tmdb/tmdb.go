@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -21,7 +23,7 @@ const timeout = 20 * time.Second
 type Provider struct {
 	store   *store.Store
 	baseURL string // "" = TMDB's API
-	direct  netx.Network
+	http    *http.Client
 }
 
 // New returns a Provider. baseURL may be empty for TMDB's API.
@@ -29,7 +31,7 @@ func New(st *store.Store, direct netx.Network, baseURL string) (*Provider, error
 	if st == nil || direct == nil {
 		return nil, errors.New("tmdb: store and direct network are required")
 	}
-	return &Provider{store: st, baseURL: baseURL, direct: direct}, nil
+	return &Provider{store: st, baseURL: baseURL, http: netx.HTTPClient(direct, timeout)}, nil
 }
 
 // Client returns a TMDB client using the saved API key.
@@ -42,6 +44,19 @@ func (p *Provider) Client(ctx context.Context) (*metadata.TMDB, error) {
 		return nil, fmt.Errorf("load settings: %w", err)
 	}
 	return p.withKey(app.TMDBAPIKey), nil
+}
+
+// Raw fetches a TMDB path and returns its JSON object as is.
+func (p *Provider) Raw(ctx context.Context, path string, params url.Values) (map[string]any, error) {
+	tm, err := p.Client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := tm.Raw(ctx, path, params)
+	if errors.Is(err, metadata.ErrNotFound) {
+		return nil, fmt.Errorf("TMDB %s: %w", path, apperr.ErrNotFound)
+	}
+	return out, err
 }
 
 // ValidateTMDBKey checks a TMDB API key with one request.
@@ -57,5 +72,5 @@ func (p *Provider) ValidateTMDBKey(ctx context.Context, key string) error {
 }
 
 func (p *Provider) withKey(key string) *metadata.TMDB {
-	return &metadata.TMDB{APIKey: key, BaseURL: p.baseURL, HTTP: netx.HTTPClient(p.direct, timeout)}
+	return &metadata.TMDB{APIKey: key, BaseURL: p.baseURL, HTTP: p.http}
 }

@@ -23,6 +23,7 @@ Much of this project was written with the help of AI coding tools. A person dire
 - **Search automatically or by hand.** arrd syncs RSS feeds and searches regularly for what's missing. It waits for a movie's digital release, because earlier copies are usually fake. You can also pick a release yourself, or add your own magnet link or `.torrent` file.
 - **Download without a separate client.** Torrent traffic can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
 - **Recover from bad releases.** When a release arrd picked stalls for 6 hours or contains no usable video, arrd tries the next best one.
+- **Work with Seerr apps.** Apps made for Seerr, Overseerr or Jellyseerr can search, request and follow titles in arrd.
 - **Import and keep seeding.** Files are renamed into your library by hardlink, copy or move. Plex and Jellyfin can be told to rescan.
 
 ## Quick start
@@ -83,8 +84,24 @@ There is no config file, only these startup options:
 | ------------------ | ---------------------- | ----------------------------------------------- |
 | `-data-dir`        | `ARRD_DATA_DIR`        | `$XDG_DATA_HOME/arrd`, or `~/.local/share/arrd` |
 | `-listen`          | `ARRD_LISTEN`          | `127.0.0.1:8484`                                |
+| `-seerr-listen`    | `ARRD_SEERR_LISTEN`    | none                                            |
 | `-definitions-dir` | `ARRD_DEFINITIONS_DIR` | `DATA-DIR/definitions`                          |
 | `-log-level`       | `ARRD_LOG_LEVEL`       | `info`                                          |
+
+## Seerr apps
+
+arrd answers the parts of the [Seerr](https://github.com/seerr-team/seerr) API that apps built for it commonly use, such as dashboards, chat bots and mobile apps. In the app, enter:
+
+- **URL:** arrd's address followed by `/seerr`, for example `http://192.168.1.10:8484/seerr`.
+- **API key:** the one from arrd's settings. Apps that sign in with a user name instead take any name, with arrd's admin password.
+
+Some apps, such as Home Assistant and Requestrr, only accept a host and port. For those, start arrd with `-seerr-listen 0.0.0.0:5055` (in Docker, set `ARRD_SEERR_LISTEN` and publish the port) and enter port 5055.
+
+arrd has a single user and nothing to approve, so some things differ from Seerr:
+
+- Every request is approved at once and searched for. Movies and shows you monitor in arrd are listed as requests too.
+- Declining or deleting a request stops arrd from looking for the title. Files and running downloads are kept.
+- There are no issues, watchlists, notifications, Rotten Tomatoes ratings or separate 4K requests.
 
 ## Updating
 

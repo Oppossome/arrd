@@ -37,6 +37,9 @@ SELECT COUNT(*) FROM series WHERE root_folder_id = @root_folder_id;
 -- name: ListEpisodes :many
 SELECT * FROM episodes WHERE series_id = @series_id ORDER BY season, episode;
 
+-- name: ListAllEpisodes :many
+SELECT * FROM episodes ORDER BY series_id, season, episode;
+
 -- name: ListSeasonEpisodes :many
 SELECT * FROM episodes WHERE series_id = @series_id AND season = @season ORDER BY episode;
 

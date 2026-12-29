@@ -6,10 +6,13 @@
 // settings API. Only these bootstrap options are read from flags or the
 // environment:
 //
-//	arrd [serve] [-data-dir DIR] [-listen ADDR] [-definitions-dir DIR] [-log-level LEVEL]
+//	arrd [serve] [-data-dir DIR] [-listen ADDR] [-seerr-listen ADDR] [-definitions-dir DIR] [-log-level LEVEL]
 //	arrd fetch   [-data-dir DIR] [-out DIR] [-ip-echo URL] <magnet>
 //
-// Environment: ARRD_DATA_DIR, ARRD_LISTEN, ARRD_DEFINITIONS_DIR, ARRD_LOG_LEVEL.
+// Environment: ARRD_DATA_DIR, ARRD_LISTEN, ARRD_SEERR_LISTEN, ARRD_DEFINITIONS_DIR, ARRD_LOG_LEVEL.
+//
+// The API that Seerr (Overseerr, Jellyseerr) clients use is served under
+// /seerr, and at the root of -seerr-listen for clients that take no path.
 //
 // Settings → Network can serve the web UI on all interfaces at the -listen
 // port and announce it over mDNS as arrd.local.
@@ -57,7 +60,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("arrd "+cmd, flag.ContinueOnError)
 	dataDir := fs.String("data-dir", envOr("ARRD_DATA_DIR", defaultDataDir), "directory for the database and torrent state (env ARRD_DATA_DIR)")
 	logLevel := fs.String("log-level", envOr("ARRD_LOG_LEVEL", "info"), "debug, info, warn or error (env ARRD_LOG_LEVEL)")
-	var listen, definitionsDir *string
+	var listen, seerrListen, definitionsDir *string
 	var fetchOpts app.FetchOptions
 	switch cmd {
 	case "fetch":
@@ -65,6 +68,7 @@ func run(args []string) error {
 		fs.StringVar(&fetchOpts.IPEchoURL, "ip-echo", vpnconfig.DefaultIPEchoURL, "plain-text IP echo URL queried through the download network; empty to skip")
 	default:
 		listen = fs.String("listen", envOr("ARRD_LISTEN", "127.0.0.1:8484"), "HTTP listen address (env ARRD_LISTEN)")
+		seerrListen = fs.String("seerr-listen", os.Getenv("ARRD_SEERR_LISTEN"), "extra listen address for the Seerr-compatible API alone, e.g. 0.0.0.0:5055; empty for none (env ARRD_SEERR_LISTEN)")
 		definitionsDir = fs.String("definitions-dir", os.Getenv("ARRD_DEFINITIONS_DIR"), "directory of Cardigann indexer definitions (*.yml) (default DATA-DIR/definitions; env ARRD_DEFINITIONS_DIR)")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -102,7 +106,7 @@ func run(args []string) error {
 		if defs, err = filepath.Abs(defs); err != nil {
 			return fmt.Errorf("-definitions-dir: %w", err)
 		}
-		return app.Run(ctx, app.Options{DataDir: absData, Listen: *listen, DefinitionsDir: defs}, log)
+		return app.Run(ctx, app.Options{DataDir: absData, Listen: *listen, SeerrListen: *seerrListen, DefinitionsDir: defs}, log)
 	}
 }
 

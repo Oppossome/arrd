@@ -159,15 +159,19 @@ func (s *Service) AddMovie(ctx context.Context, in AddMovieInput) (Movie, error)
 	}
 	s.log.Info().Int64("movie", row.ID).Str("title", row.Title).Int64("year", row.Year).Msg("movie added")
 	if in.Search && monitored && MovieIsOut(row, s.Today()) {
-		// The search outcome is visible in the queue and logs; adding has
-		// succeeded either way.
-		go func() {
-			if err := s.searcher.SearchNewMovie(context.WithoutCancel(ctx), row.ID); err != nil {
-				s.log.Warn().Int64("movie", row.ID).Err(err).Msg("search after add")
-			}
-		}()
+		s.searchMovieInBackground(ctx, row.ID)
 	}
 	return movieFromRow(row, false, s.Today()), nil
+}
+
+// searchMovieInBackground searches for a movie without keeping the caller
+// waiting. The outcome is visible in the queue and logs.
+func (s *Service) searchMovieInBackground(ctx context.Context, id int64) {
+	go func() {
+		if err := s.searcher.SearchNewMovie(context.WithoutCancel(ctx), id); err != nil {
+			s.log.Warn().Int64("movie", id).Err(err).Msg("background search")
+		}
+	}()
 }
 
 // Movies lists the library.

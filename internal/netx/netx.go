@@ -43,6 +43,7 @@ func HTTPClient(n Network, timeout time.Duration) *http.Client {
 			DialContext:         n.DialContext,
 			ForceAttemptHTTP2:   true,
 			TLSHandshakeTimeout: 10 * time.Second,
+			IdleConnTimeout:     90 * time.Second,
 		},
 	}
 }

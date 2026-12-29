@@ -683,6 +683,42 @@ func (s *Service) Queue(ctx context.Context, f QueueFilter) ([]Download, error) 
 	return out, nil
 }
 
+// ActiveDownload is a download that is running or awaiting import.
+type ActiveDownload struct {
+	MovieID, SeriesID *int64
+	InfoHash          string
+	ReleaseTitle      string
+	Size              int64
+	Status            string
+	Paused            bool
+	Progress          *torrent.Progress // nil if not in the engine
+}
+
+// ActiveDownloads lists the active downloads, newest first. Unlike Queue it
+// does not read past downloads or describe titles and peers.
+func (s *Service) ActiveDownloads(ctx context.Context) ([]ActiveDownload, error) {
+	rows, err := s.store.ListActiveDownloads(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list active downloads: %w", err)
+	}
+	eng := s.engine.CurrentEngine()
+	out := make([]ActiveDownload, len(rows))
+	for i, r := range rows {
+		out[i] = ActiveDownload{
+			MovieID: r.MovieID, SeriesID: r.SeriesID, InfoHash: r.InfoHash, ReleaseTitle: r.ReleaseTitle,
+			Size: r.Size, Status: r.Status, Paused: r.Paused,
+		}
+		if eng == nil {
+			continue
+		}
+		if dl, ok := eng.Get(r.InfoHash); ok {
+			p := dl.Progress()
+			out[i].Progress = &p
+		}
+	}
+	return out, nil
+}
+
 // deref returns *p, or 0 for nil (for logging optional ids).
 func deref(p *int64) int64 {
 	if p == nil {
