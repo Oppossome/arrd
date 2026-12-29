@@ -198,7 +198,7 @@ func (si seriesImport) episodeImport(f importer.File, eps []db.Episode, keeps fu
 	p.dst = filepath.Join(si.root,
 		importer.SeriesFolder(si.series.Title, int(si.series.Year)),
 		importer.SeasonFolder(season),
-		importer.EpisodeFileName(si.series.Title, season, numbers, eps[0].Title, si.download.Quality, filepath.Ext(f.Path)))
+		importer.EpisodeFileName(si.series.Title, int(si.series.Year), season, numbers, eps[0].Title, si.download.Quality, filepath.Ext(f.Path)))
 	return p
 }
 

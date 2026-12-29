@@ -68,22 +68,19 @@ func PickMovieFile(files []File) (File, error) {
 }
 
 // MovieFolder is "Title (Year)" with characters illegal on common
-// filesystems removed. A title too long for a folder name is shortened.
+// filesystems removed. A very long title is shortened.
 func MovieFolder(title string, year int) string {
-	return fitName(title, yearSuffix(year), maxNameBytes)
-}
-
-// MovieFileName is "Title (Year) [Quality].ext". A title too long for a file
-// name is shortened.
-func MovieFileName(title string, year int, quality, ext string) string {
-	return fitName(title, yearSuffix(year)+fileSuffix(quality, ext), maxFileNameBytes)
-}
-
-func yearSuffix(year int) string {
-	if year <= 0 {
-		return ""
+	name := shorten(SanitizeName(title), maxTitleBytes)
+	if year > 0 {
+		name = fmt.Sprintf("%s (%d)", name, year)
 	}
-	return fmt.Sprintf(" (%d)", year)
+	return name
+}
+
+// MovieFileName is "Title (Year) [Quality].ext". It starts with the name of
+// the folder, which Jellyfin needs to tell versions of a movie.
+func MovieFileName(title string, year int, quality, ext string) string {
+	return MovieFolder(title, year) + fileSuffix(quality, ext)
 }
 
 func fileSuffix(quality, ext string) string {
@@ -96,13 +93,10 @@ const (
 	// maxFileNameBytes leaves room for the temporary names of Replace and
 	// copyFile, which may both apply.
 	maxFileNameBytes = maxNameBytes - len(replacementSuffix) - len(partialSuffix)
+	// maxTitleBytes leaves room in a file name for the year, the episode
+	// numbers, the quality and the extension.
+	maxTitleBytes = 180
 )
-
-// fitName is the sanitized title followed by suffix, the title shortened so
-// that both fit in limit bytes.
-func fitName(title, suffix string, limit int) string {
-	return shorten(SanitizeName(title), limit-len(suffix)) + suffix
-}
 
 // shorten cuts s to at most limit bytes, after a whole word unless that
 // would lose more than half of it.
@@ -283,25 +277,22 @@ func VideoFiles(files []File) []File {
 // SeriesFolder is "Title (Year)", like MovieFolder.
 func SeriesFolder(title string, year int) string { return MovieFolder(title, year) }
 
-// SeasonFolder is "Season 01", or "Specials" for season 0.
+// SeasonFolder is "Season 01". Specials are in "Season 00", the only name for
+// them that both Plex and Jellyfin document.
 func SeasonFolder(season int) string {
-	if season == 0 {
-		return "Specials"
-	}
 	return fmt.Sprintf("Season %02d", season)
 }
 
-// EpisodeFileName is "Series - S01E02 - Title [Quality].ext"; several
-// episodes become "S01E02-E03". An empty episode title is left out.
-// Titles too long for a file name are shortened, the episode's first.
-func EpisodeFileName(series string, season int, episodes []int, episodeTitle, quality, ext string) string {
+// EpisodeFileName is "Series (Year) - S01E02 - Title [Quality].ext"; several
+// episodes become "S01E02-E03". An empty episode title is left out, and one
+// too long for a file name is shortened.
+func EpisodeFileName(series string, year, season int, episodes []int, episodeTitle, quality, ext string) string {
 	tag := fmt.Sprintf("S%02dE%02d", season, episodes[0])
 	if len(episodes) > 1 {
 		tag += fmt.Sprintf("-E%02d", episodes[len(episodes)-1])
 	}
-	suffix := fileSuffix(quality, ext)
-	name := fitName(series, " - "+tag, maxFileNameBytes-len(suffix))
 	const separator = " - "
+	name, suffix := SeriesFolder(series, year)+separator+tag, fileSuffix(quality, ext)
 	if t := shorten(SanitizeName(episodeTitle), maxFileNameBytes-len(name+separator+suffix)); t != "" {
 		name += separator + t
 	}

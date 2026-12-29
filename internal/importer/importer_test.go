@@ -149,13 +149,13 @@ func TestCheckWritableDir(t *testing.T) {
 }
 
 func TestTVNames(t *testing.T) {
-	if got := EpisodeFileName("Harbor Watch", 1, []int{2}, "Low Tide?", "WEBDL-1080p", ".MKV"); got != "Harbor Watch - S01E02 - Low Tide [WEBDL-1080p].mkv" {
+	if got := EpisodeFileName("Harbor Watch", 2019, 1, []int{2}, "Low Tide?", "WEBDL-1080p", ".MKV"); got != "Harbor Watch (2019) - S01E02 - Low Tide [WEBDL-1080p].mkv" {
 		t.Errorf("single = %q", got)
 	}
-	if got := EpisodeFileName("Harbor Watch", 1, []int{2, 3}, "", "HDTV-720p", ".mkv"); got != "Harbor Watch - S01E02-E03 [HDTV-720p].mkv" {
+	if got := EpisodeFileName("Harbor Watch", 0, 1, []int{2, 3}, "", "HDTV-720p", ".mkv"); got != "Harbor Watch - S01E02-E03 [HDTV-720p].mkv" {
 		t.Errorf("multi = %q", got)
 	}
-	if SeasonFolder(3) != "Season 03" || SeasonFolder(0) != "Specials" {
+	if SeasonFolder(3) != "Season 03" || SeasonFolder(0) != "Season 00" {
 		t.Error("season folder")
 	}
 	files := VideoFiles([]File{{"a/ep1.mkv", 300 << 20}, {"a/Sample/ep1.mkv", 30 << 20}, {"a/ep1.nfo", 1}, {"a/tiny.mkv", 1 << 20}})
@@ -219,12 +219,11 @@ func TestLongNames(t *testing.T) {
 		got, prefix, suffix string
 		limit               int
 	}{
-		"episode title":      {EpisodeFileName("Harbor Watch", 1, []int{10}, long, quality, ext), "Harbor Watch - S01E10 - Lantern ", "Lantern [Bluray-1080p].mkv", maxFileNameBytes},
-		"wide episode title": {EpisodeFileName("Harbor Watch", 1, []int{10}, wide, quality, ext), "Harbor Watch - S01E10 - 灯", "灯 [Bluray-1080p].mkv", maxFileNameBytes},
-		"series title":       {EpisodeFileName(long, 1, []int{2, 3}, "Low Tide", quality, ext), "Lantern ", " - S01E02-E03 [Bluray-1080p].mkv", maxFileNameBytes},
-		"movie file":         {MovieFileName(long, 1999, quality, ext), "Lantern ", "Lantern (1999) [Bluray-1080p].mkv", maxFileNameBytes},
-		"movie folder":       {MovieFolder(long, 1999), "Lantern ", "Lantern (1999)", maxNameBytes},
-		"wide series folder": {SeriesFolder(wide, 1999), "灯", "灯 (1999)", maxNameBytes},
+		"episode title":      {EpisodeFileName("Harbor Watch", 2019, 1, []int{10}, long, quality, ext), "Harbor Watch (2019) - S01E10 - Lantern ", "Lantern [Bluray-1080p].mkv", maxFileNameBytes},
+		"wide episode title": {EpisodeFileName("Harbor Watch", 2019, 1, []int{10}, wide, quality, ext), "Harbor Watch (2019) - S01E10 - 灯", "灯 [Bluray-1080p].mkv", maxFileNameBytes},
+		"both titles":        {EpisodeFileName(long, 2019, 1, []int{2, 3}, long, quality, ext), "Lantern ", "Lantern [Bluray-1080p].mkv", maxFileNameBytes},
+		"movie folder":       {MovieFolder(long, 1999), "Lantern ", "Lantern (1999)", maxTitleBytes + len(" (1999)")},
+		"wide series folder": {SeriesFolder(wide, 1999), "灯", "灯 (1999)", maxTitleBytes + len(" (1999)")},
 	} {
 		if len(tc.got) > tc.limit || len(tc.got) < tc.limit-20 {
 			t.Errorf("%s: %d bytes, want just under %d", name, len(tc.got), tc.limit)
@@ -232,6 +231,10 @@ func TestLongNames(t *testing.T) {
 		if !utf8.ValidString(tc.got) || !strings.HasPrefix(tc.got, tc.prefix) || !strings.HasSuffix(tc.got, tc.suffix) {
 			t.Errorf("%s = %q", name, tc.got)
 		}
+	}
+
+	if got, want := MovieFileName(long, 1999, quality, ext), MovieFolder(long, 1999)+" [Bluray-1080p].mkv"; got != want || len(got) > maxFileNameBytes {
+		t.Errorf("movie file = %q, want %q", got, want)
 	}
 }
 
@@ -262,7 +265,7 @@ func TestLongNamesImport(t *testing.T) {
 		dir := t.TempDir()
 		src := filepath.Join(dir, "new.mkv")
 		title := strings.Repeat("x", 300)
-		name := EpisodeFileName("Harbor Watch", 1, []int{10}, title, "Bluray-1080p", ".mkv")
+		name := EpisodeFileName("Harbor Watch", 2020, 1, []int{10}, title, "Bluray-1080p", ".mkv")
 		if len(name) != maxFileNameBytes {
 			t.Fatalf("name is %d bytes, want %d", len(name), maxFileNameBytes)
 		}
