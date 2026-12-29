@@ -3,7 +3,9 @@ package importer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestPickMovieFile(t *testing.T) {
@@ -205,5 +207,74 @@ func TestReplace(t *testing.T) {
 	}
 	if _, err := Replace(filepath.Join(dir, "missing.mkv"), dst, ModeMove); err != nil || read(dst) != "moved" {
 		t.Errorf("interrupted move: err %v, destination %q", err, read(dst))
+	}
+}
+
+func TestLongNames(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("Lantern ", 60))
+	wide := strings.Repeat("灯", 120) // 3 bytes each, no spaces
+	const quality, ext = "Bluray-1080p", ".mkv"
+
+	for name, tc := range map[string]struct {
+		got, prefix, suffix string
+		limit               int
+	}{
+		"episode title":      {EpisodeFileName("Harbor Watch", 1, []int{10}, long, quality, ext), "Harbor Watch - S01E10 - Lantern ", "Lantern [Bluray-1080p].mkv", maxFileNameBytes},
+		"wide episode title": {EpisodeFileName("Harbor Watch", 1, []int{10}, wide, quality, ext), "Harbor Watch - S01E10 - 灯", "灯 [Bluray-1080p].mkv", maxFileNameBytes},
+		"series title":       {EpisodeFileName(long, 1, []int{2, 3}, "Low Tide", quality, ext), "Lantern ", " - S01E02-E03 [Bluray-1080p].mkv", maxFileNameBytes},
+		"movie file":         {MovieFileName(long, 1999, quality, ext), "Lantern ", "Lantern (1999) [Bluray-1080p].mkv", maxFileNameBytes},
+		"movie folder":       {MovieFolder(long, 1999), "Lantern ", "Lantern (1999)", maxNameBytes},
+		"wide series folder": {SeriesFolder(wide, 1999), "灯", "灯 (1999)", maxNameBytes},
+	} {
+		if len(tc.got) > tc.limit || len(tc.got) < tc.limit-20 {
+			t.Errorf("%s: %d bytes, want just under %d", name, len(tc.got), tc.limit)
+		}
+		if !utf8.ValidString(tc.got) || !strings.HasPrefix(tc.got, tc.prefix) || !strings.HasSuffix(tc.got, tc.suffix) {
+			t.Errorf("%s = %q", name, tc.got)
+		}
+	}
+}
+
+func TestShorten(t *testing.T) {
+	for _, tc := range []struct {
+		in    string
+		limit int
+		want  string
+	}{
+		{"Low Tide", 8, "Low Tide"},
+		{"Low Tide Rising", 8, "Low Tide"},
+		{"Low Tide Rising", 11, "Low Tide"},
+		{"Low Tide... Rising", 11, "Low Tide"},
+		{"A Lighthousekeeper", 8, "A Lighth"},
+		{"灯灯", 5, "灯"},
+		{"Low Tide", 0, ""},
+		{"Low Tide", -3, ""},
+	} {
+		if got := shorten(tc.in, tc.limit); got != tc.want {
+			t.Errorf("shorten(%q, %d) = %q, want %q", tc.in, tc.limit, got, tc.want)
+		}
+	}
+}
+
+// The longest names must work on a real filesystem, temporary names included.
+func TestLongNamesImport(t *testing.T) {
+	for _, mode := range []Mode{ModeHardlink, ModeCopy, ModeMove} {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "new.mkv")
+		title := strings.Repeat("x", 300)
+		name := EpisodeFileName("Harbor Watch", 1, []int{10}, title, "Bluray-1080p", ".mkv")
+		if len(name) != maxFileNameBytes {
+			t.Fatalf("name is %d bytes, want %d", len(name), maxFileNameBytes)
+		}
+		dst := filepath.Join(dir, SeriesFolder(title, 2020), name)
+		for _, place := range []func(string, string, Mode) (Result, error){Transfer, Replace} {
+			writeFile(t, src, "new")
+			if _, err := place(src, dst, mode); err != nil {
+				t.Errorf("%s: %v", mode, err)
+			}
+			if err := os.RemoveAll(filepath.Dir(dst)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
