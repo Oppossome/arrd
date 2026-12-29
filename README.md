@@ -8,9 +8,7 @@ Much of this project was written with the help of AI coding tools. A person dire
 
 ## Screenshots
 
-[![Trailer: finding a movie, picking a release, and arrd downloading and importing it](docs/screenshots/arrd-trailer.webp)](docs/screenshots/arrd-trailer.mp4)
-
-<sub>Click the trailer for the full-quality version with sound.</sub>
+![Trailer: finding a movie, picking a release, and arrd downloading and importing it](docs/screenshots/arrd-trailer.webp)
 
 | Discover | Shows | Downloads | Releases |
 | --- | --- | --- | --- |
