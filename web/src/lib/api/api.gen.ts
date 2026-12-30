@@ -347,6 +347,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/seeding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSeedingSettings"];
+        put: operations["putSeedingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/quality": {
         parameters: {
             query?: never;
@@ -1862,6 +1878,24 @@ export interface components {
             settings: components["schemas"]["DownloadSettings"];
             warnings?: string[];
         };
+        /** @description An imported download stops seeding at the first limit it reaches. Its files are kept. */
+        SeedingSettings: {
+            /**
+             * Format: double
+             * @description Uploaded data divided by the download's size; 0 = unlimited.
+             */
+            ratio_limit: number;
+            /**
+             * Format: int64
+             * @description Hours online with all data; 0 = unlimited.
+             */
+            time_limit_hours: number;
+            /**
+             * Format: int64
+             * @description Upload speed of all downloads together in KiB/s; 0 = unlimited.
+             */
+            upload_limit_kb: number;
+        };
         QualitySettings: {
             min_resolution: number;
             max_resolution: number;
@@ -2840,6 +2874,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsUpdate"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSeedingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Seeding settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedingSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putSeedingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedingSettings"];
+            };
+        };
+        responses: {
+            /** @description The saved settings. They apply within seconds, also to downloads already seeding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedingSettings"];
                 };
             };
             default: components["responses"]["Error"];

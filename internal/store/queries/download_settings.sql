@@ -10,6 +10,12 @@ ON CONFLICT (id) DO UPDATE SET
     import_mode    = excluded.import_mode
 RETURNING *;
 
+-- name: UpdateSeedingSettings :one
+UPDATE download_settings
+SET seed_ratio_limit = @seed_ratio_limit, seed_time_limit_hours = @seed_time_limit_hours, upload_limit_kb = @upload_limit_kb
+WHERE id = 1
+RETURNING *;
+
 -- name: GetQualitySettings :one
 SELECT * FROM quality_settings WHERE id = 1;
 

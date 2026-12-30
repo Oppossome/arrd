@@ -139,6 +139,7 @@ export const keys = {
 		general: ['settings', 'general'] as const,
 		network: ['settings', 'network'] as const,
 		downloads: ['settings', 'downloads'] as const,
+		seeding: ['settings', 'seeding'] as const,
 		quality: ['settings', 'quality'] as const,
 		vpn: ['settings', 'vpn'] as const
 	},
@@ -303,6 +304,7 @@ export const queries = {
 	generalSettings: () => ({ queryKey: keys.settings.general, queryFn: api.settings.general }),
 	networkSettings: () => ({ queryKey: keys.settings.network, queryFn: api.settings.network }),
 	downloadSettings: () => ({ queryKey: keys.settings.downloads, queryFn: api.settings.downloads }),
+	seedingSettings: () => ({ queryKey: keys.settings.seeding, queryFn: api.settings.seeding }),
 	qualitySettings: () => ({ queryKey: keys.settings.quality, queryFn: api.settings.quality }),
 	vpnSettings: (poll: boolean) => ({
 		queryKey: keys.settings.vpn,
@@ -510,6 +512,10 @@ export const mutations = {
 	updateDownloads: (qc: QueryClient) => ({
 		mutationFn: (s: T.DownloadSettings) => api.settings.updateDownloads(s),
 		onSuccess: () => invalidate(qc, keys.settings.downloads, keys.status, keys.settings.vpn)
+	}),
+	updateSeeding: (qc: QueryClient) => ({
+		mutationFn: (s: T.SeedingSettings) => api.settings.updateSeeding(s),
+		onSuccess: () => invalidate(qc, keys.settings.seeding)
 	}),
 	updateQuality: (qc: QueryClient) => ({
 		mutationFn: (q: T.QualitySettings) => api.settings.updateQuality(q),

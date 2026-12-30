@@ -62,6 +62,12 @@ func TestSettingsValidation(t *testing.T) {
 		return err
 	}, "min_resolution")
 
+	for field, bad := range map[string]settings.SeedingSettings{
+		"ratio_limit": {RatioLimit: -1}, "time_limit_hours": {TimeLimitHours: -1}, "upload_limit_kb": {UploadLimitKB: 1 << 60},
+	} {
+		assertField(t, func() error { _, err := svc.Settings.UpdateSeedingSettings(ctx, bad); return err }, field)
+	}
+
 	// Root folders: first is default, deleting it promotes the next.
 	roots, _ := svc.Settings.RootFolders(ctx, settings.MediaMovie)
 	if len(roots) != 1 || !roots[0].IsDefault {

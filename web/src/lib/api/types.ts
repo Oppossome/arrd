@@ -65,6 +65,7 @@ export type RSSResult = Schemas['RSSResult'];
 
 export type DownloadSettings = Schemas['DownloadSettings'];
 export type SettingsUpdate = Schemas['SettingsUpdate'];
+export type SeedingSettings = Schemas['SeedingSettings'];
 export type QualitySettings = Schemas['QualitySettings'];
 export type GeneralSettings = Schemas['GeneralSettings'];
 export type NetworkSettings = Schemas['NetworkSettings'];

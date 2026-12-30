@@ -9,6 +9,7 @@
 		NetworkSettingsForm,
 		QualitySettingsForm,
 		RootFoldersPanel,
+		SeedingSettingsForm,
 		VPNPanel
 	} from '#lib/components/organisms/index.js';
 	import { SettingsLayout } from '#lib/components/templates/index.js';
@@ -16,7 +17,7 @@
 	const tabs = [
 		{ key: 'general', label: 'General', description: 'Keys, password, log out' },
 		{ key: 'network', label: 'Network', description: 'Access from other devices' },
-		{ key: 'downloads', label: 'Downloads', description: 'Folders and import mode' },
+		{ key: 'downloads', label: 'Downloads', description: 'Folders, import and seeding' },
 		{ key: 'quality', label: 'Quality', description: 'Resolution and size limits' },
 		{ key: 'folders', label: 'Folders', description: 'Where movies and shows live' },
 		{ key: 'indexers', label: 'Indexers', description: 'Sites to search' },
@@ -37,7 +38,9 @@
 >
 	{#if active === 'general'}<GeneralSettingsForm />
 	{:else if active === 'network'}<NetworkSettingsForm />
-	{:else if active === 'downloads'}<DownloadSettingsForm />
+	{:else if active === 'downloads'}
+		<DownloadSettingsForm />
+		<SeedingSettingsForm />
 	{:else if active === 'quality'}<QualitySettingsForm />
 	{:else if active === 'folders'}<RootFoldersPanel />
 	{:else if active === 'indexers'}

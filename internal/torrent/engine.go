@@ -23,11 +23,17 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 	"github.com/rs/zerolog"
+	"golang.org/x/time/rate"
 
 	"generic-arr-project/internal/netx"
 )
 
-const dnsTimeout = 15 * time.Second
+const (
+	dnsTimeout = 15 * time.Second
+	// uploadBurst is how much may be uploaded at once under a limit. It also
+	// caps the size of the blocks peers may ask for.
+	uploadBurst = 1 << 20
+)
 
 // Config configures an Engine.
 type Config struct {
@@ -49,6 +55,7 @@ type Engine struct {
 	log       *zerolog.Logger
 	listeners []net.Listener
 	pieces    storage.PieceCompletion
+	upload    *rate.Limiter
 
 	rates       *rateTracker
 	stopSampler chan struct{}
@@ -82,7 +89,8 @@ func New(cfg Config, log *zerolog.Logger) (*Engine, error) {
 	e := &Engine{
 		net: n, log: log, pieces: pieces,
 		dirs: map[string]string{}, paused: map[string]bool{},
-		rates: newRateTracker(),
+		rates:  newRateTracker(),
+		upload: rate.NewLimiter(rate.Inf, uploadBurst),
 	}
 
 	cc := atorrent.NewDefaultClientConfig()
@@ -94,6 +102,7 @@ func New(cfg Config, log *zerolog.Logger) (*Engine, error) {
 		PieceCompletion: sharedPieceCompletion{pieces},
 	})
 	cc.Seed = cfg.Seed
+	cc.UploadRateLimiter = e.upload
 	// Peers get no client name; the peer id and HTTP user agent are generic.
 	cc.AnonymousMode = true
 	cc.Slogger = slog.New(zerolog.NewSlogHandler(*log)) // anacrolix logs through slog
@@ -234,6 +243,18 @@ func (e *Engine) runSampler() {
 			}
 			e.rates.sample(now, current)
 		}
+	}
+}
+
+// SetUploadLimit caps the upload rate of all torrents together, in bytes per
+// second; 0 removes the cap.
+func (e *Engine) SetUploadLimit(bytesPerSecond int64) {
+	limit := rate.Inf
+	if bytesPerSecond > 0 {
+		limit = rate.Limit(bytesPerSecond)
+	}
+	if e.upload.Limit() != limit {
+		e.upload.SetLimit(limit)
 	}
 }
 

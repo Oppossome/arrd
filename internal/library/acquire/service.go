@@ -34,6 +34,7 @@ type Service struct {
 
 	processMu sync.Mutex            // one pass over the downloads at a time
 	stalls    map[int64]*stallWatch // by download id; guarded by processMu
+	seeds     map[int64]*seedWatch  // by download id; guarded by processMu
 
 	importMu    sync.Mutex
 	importRetry map[int64]time.Time // download id -> earliest next import attempt
@@ -68,7 +69,7 @@ func New(d Deps) (*Service, error) {
 	s := &Service{
 		store: d.Store, engine: d.Engine, settings: d.Settings, indexers: d.Indexers, media: d.Media,
 		geo: d.Geo, notifier: d.Notifier, log: d.Log, now: d.Now,
-		importRetry: map[int64]time.Time{}, stalls: map[int64]*stallWatch{},
+		importRetry: map[int64]time.Time{}, stalls: map[int64]*stallWatch{}, seeds: map[int64]*seedWatch{},
 	}
 	d.Engine.OnEngineStart(s.RestoreDownloads)
 	return s, nil

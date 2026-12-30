@@ -366,12 +366,17 @@ func torrentName(metainfoBytes []byte) (string, error) {
 // RestoreDownloads re-adds every unfinished or seeding download to a new
 // engine.
 func (s *Service) RestoreDownloads(ctx context.Context, eng *torrent.Engine) error {
+	seeding, err := s.settings.SeedingSettings(ctx)
+	if err != nil {
+		return err
+	}
+	eng.SetUploadLimit(seeding.UploadLimitBytes())
 	rows, err := s.store.ListDownloads(ctx)
 	if err != nil {
 		return fmt.Errorf("list downloads: %w", err)
 	}
 	for _, r := range rows {
-		if r.Status == media.DownloadFailed {
+		if r.Status == media.DownloadFailed || r.SeedingStopped {
 			continue
 		}
 		if r.Status == media.DownloadImported && !seedDataPresent(r) {
@@ -484,7 +489,7 @@ func (s *Service) processDownloads(ctx context.Context, eng *torrent.Engine, onl
 	for _, r := range completed {
 		s.maybeImport(ctx, eng, r)
 	}
-	return nil
+	return s.limitSeeding(ctx, eng, online)
 }
 
 func (s *Service) processDownloading(ctx context.Context, eng *torrent.Engine, r db.Download, online bool) error {

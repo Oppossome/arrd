@@ -282,3 +282,60 @@ func TestEngineMoveAndReAdd(t *testing.T) {
 		t.Errorf("Get = %v, %v; want dir %s", got, ok, dstDir)
 	}
 }
+
+// An upload limit slows a running transfer, and lifting it lets the
+// transfer finish. What was sent is counted.
+func TestEngineUploadLimit(t *testing.T) {
+	tunA, tunB := vpntest.Pair(t)
+	seedDir := t.TempDir()
+	const size = 8 << 20
+	mi, _ := makeTorrent(t, seedDir, size)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	seeder, err := New(Config{StateDir: t.TempDir(), Network: tunB, Seed: true}, quietLog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer seeder.Close()
+	const limit = 64 << 10
+	seeder.SetUploadLimit(limit)
+	seedDL, err := seeder.AddMetaInfo(mi, seedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seedDL.WaitComplete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	leecher, err := New(Config{StateDir: t.TempDir(), Network: tunA}, quietLog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer leecher.Close()
+	dl, err := leecher.AddMetaInfo(mi, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	dl.t.AddPeers([]atorrent.PeerInfo{{Addr: atorrent.StringAddr(netip.AddrPortFrom(vpntest.AddrB, uint16(seeder.ListenPort())).String())}})
+	for seedDL.Uploaded() == 0 {
+		if ctx.Err() != nil {
+			t.Fatal("nothing was uploaded")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(2 * time.Second)
+	sent := seedDL.Uploaded()
+	// The limiter starts out full, and refills from the seeder's start.
+	if most := uploadBurst + int64(limit*(time.Since(start).Seconds()+1)); sent > most {
+		t.Errorf("sent %d bytes under the limit, want at most %d", sent, most)
+	}
+
+	seeder.SetUploadLimit(0)
+	if err := dl.WaitComplete(ctx); err != nil {
+		t.Fatalf("after lifting the limit: %v", err)
+	}
+	if up := seedDL.Uploaded(); up < size || seedDL.Size() != size {
+		t.Errorf("uploaded %d of %d bytes", up, seedDL.Size())
+	}
+}

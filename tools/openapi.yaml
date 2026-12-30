@@ -436,6 +436,33 @@ paths:
               schema: { $ref: "#/components/schemas/SettingsUpdate" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/settings/seeding:
+    get:
+      operationId: getSeedingSettings
+      tags: [settings]
+      responses:
+        "200":
+          description: Seeding settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeedingSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putSeedingSettings
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeedingSettings" }
+      responses:
+        "200":
+          description: The saved settings. They apply within seconds, also to downloads already seeding.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeedingSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/settings/quality:
     get:
       operationId: getQualitySettings
@@ -2214,6 +2241,15 @@ components:
       properties:
         settings: { $ref: "#/components/schemas/DownloadSettings" }
         warnings: { type: array, items: { type: string } }
+    SeedingSettings:
+      type: object
+      additionalProperties: false
+      description: An imported download stops seeding at the first limit it reaches. Its files are kept.
+      required: [ratio_limit, time_limit_hours, upload_limit_kb]
+      properties:
+        ratio_limit: { type: number, format: double, description: "Uploaded data divided by the download's size; 0 = unlimited." }
+        time_limit_hours: { type: integer, format: int64, description: Hours online with all data; 0 = unlimited. }
+        upload_limit_kb: { type: integer, format: int64, description: Upload speed of all downloads together in KiB/s; 0 = unlimited. }
     QualitySettings:
       type: object
       additionalProperties: false

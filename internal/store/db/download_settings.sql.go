@@ -10,7 +10,7 @@ import (
 )
 
 const getDownloadSettings = `-- name: GetDownloadSettings :one
-SELECT id, incomplete_dir, complete_dir, import_mode FROM download_settings WHERE id = 1
+SELECT id, incomplete_dir, complete_dir, import_mode, seed_ratio_limit, seed_time_limit_hours, upload_limit_kb FROM download_settings WHERE id = 1
 `
 
 func (q *Queries) GetDownloadSettings(ctx context.Context) (DownloadSetting, error) {
@@ -21,6 +21,9 @@ func (q *Queries) GetDownloadSettings(ctx context.Context) (DownloadSetting, err
 		&i.IncompleteDir,
 		&i.CompleteDir,
 		&i.ImportMode,
+		&i.SeedRatioLimit,
+		&i.SeedTimeLimitHours,
+		&i.UploadLimitKB,
 	)
 	return i, err
 }
@@ -66,6 +69,34 @@ func (q *Queries) UpdateQualitySettings(ctx context.Context, arg UpdateQualitySe
 	return i, err
 }
 
+const updateSeedingSettings = `-- name: UpdateSeedingSettings :one
+UPDATE download_settings
+SET seed_ratio_limit = ?1, seed_time_limit_hours = ?2, upload_limit_kb = ?3
+WHERE id = 1
+RETURNING id, incomplete_dir, complete_dir, import_mode, seed_ratio_limit, seed_time_limit_hours, upload_limit_kb
+`
+
+type UpdateSeedingSettingsParams struct {
+	SeedRatioLimit     float64
+	SeedTimeLimitHours int64
+	UploadLimitKB      int64
+}
+
+func (q *Queries) UpdateSeedingSettings(ctx context.Context, arg UpdateSeedingSettingsParams) (DownloadSetting, error) {
+	row := q.db.QueryRowContext(ctx, updateSeedingSettings, arg.SeedRatioLimit, arg.SeedTimeLimitHours, arg.UploadLimitKB)
+	var i DownloadSetting
+	err := row.Scan(
+		&i.ID,
+		&i.IncompleteDir,
+		&i.CompleteDir,
+		&i.ImportMode,
+		&i.SeedRatioLimit,
+		&i.SeedTimeLimitHours,
+		&i.UploadLimitKB,
+	)
+	return i, err
+}
+
 const upsertDownloadSettings = `-- name: UpsertDownloadSettings :one
 INSERT INTO download_settings (id, incomplete_dir, complete_dir, import_mode)
 VALUES (1, ?1, ?2, ?3)
@@ -73,7 +104,7 @@ ON CONFLICT (id) DO UPDATE SET
     incomplete_dir = excluded.incomplete_dir,
     complete_dir   = excluded.complete_dir,
     import_mode    = excluded.import_mode
-RETURNING id, incomplete_dir, complete_dir, import_mode
+RETURNING id, incomplete_dir, complete_dir, import_mode, seed_ratio_limit, seed_time_limit_hours, upload_limit_kb
 `
 
 type UpsertDownloadSettingsParams struct {
@@ -90,6 +121,9 @@ func (q *Queries) UpsertDownloadSettings(ctx context.Context, arg UpsertDownload
 		&i.IncompleteDir,
 		&i.CompleteDir,
 		&i.ImportMode,
+		&i.SeedRatioLimit,
+		&i.SeedTimeLimitHours,
+		&i.UploadLimitKB,
 	)
 	return i, err
 }
