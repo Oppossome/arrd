@@ -10,6 +10,7 @@
 		needsAttention,
 		pastDownloads,
 		retryTarget,
+		seedingDownloads,
 		unmatchedDownloads
 	} from '#lib/domain/downloads.js';
 	import type { ReleaseTarget, SourcesRequest } from '#lib/domain/releases.js';
@@ -30,6 +31,7 @@
 	const failed = $derived(needsAttention(queue.data ?? []));
 	const unmatched = $derived(unmatchedDownloads(queue.data ?? []));
 	const active = $derived(activeDownloads(queue.data ?? []));
+	const seeding = $derived(seedingDownloads(queue.data ?? []));
 	const past = $derived(pastDownloads(queue.data ?? []));
 
 	const href = (d: Download) => {
@@ -138,6 +140,20 @@
 		</section>
 	{/if}
 
+	{#if seeding.length > 0}
+		<section aria-label="Seeding">
+			<div class="head">
+				<Heading level={2}>Seeding</Heading>
+				<Text size="sm" tone="muted" as="span">{seeding.length}</Text>
+			</div>
+			<div>
+				{#each seeding as d (d.id)}
+					<DownloadRow download={d} href={href(d)} onremove={() => askRemove(d)} onpeers={() => (peersOf = d)} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
 	{#if past.length > 0}
 		<section aria-label="History">
 			<Heading level={2}>History</Heading>
@@ -160,7 +176,7 @@
 	oncancel={() => (removing = null)}
 >
 	<Text size="sm">
-		{removing && isActive(removing) ? 'Stop and forget' : 'Forget'} <strong>{removing?.release_title}</strong>? Files already in your library are
+		{removing?.seeding ? 'Stop seeding and forget' : removing && isActive(removing) ? 'Stop and forget' : 'Forget'} <strong>{removing?.release_title}</strong>? Files already in your library are
 		kept.
 	</Text>
 	<Checkbox bind:checked={deleteData} label="Also delete the downloaded data" />

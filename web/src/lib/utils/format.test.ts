@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { episodeCode, formatBytes, formatETA, formatRate, formatRuntime, percent, timeAgo } from './format';
+import { episodeCode, formatBytes, formatDuration, formatETA, formatRate, formatRuntime, percent, timeAgo } from './format';
 
 describe('format', () => {
 	it('formats bytes with binary units', () => {
@@ -20,6 +20,11 @@ describe('format', () => {
 		expect(timeAgo('2025-01-01T12:00:00Z', now)).toBe('1 day ago');
 		expect(timeAgo(undefined, now)).toBe('never');
 		expect(timeAgo('0001-01-01T00:00:00Z', now)).toBe('unknown');
+	});
+	it('describes a length of time', () => {
+		expect(formatDuration(59)).toBe('less than a minute');
+		expect(formatDuration(3600)).toBe('1 hour');
+		expect(formatDuration(3 * 86_400 + 5)).toBe('3 days');
 	});
 	it('pads episode codes', () => {
 		expect(episodeCode(1, 2)).toBe('S01E02');

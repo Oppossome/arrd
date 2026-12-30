@@ -1,7 +1,7 @@
 // What each library item's downloads add up to, for poster overlays and
 // filters. Derived from the queue, so it needs no extra request.
 
-import { formatETA, formatRate, percent } from '../utils/format';
+import { formatBytes, formatETA, formatRate, percent } from '../utils/format';
 import type { Download, ReleaseTarget } from '../api/types';
 
 /** An item's download state: running downloads, files waiting to be matched, or a failure. */
@@ -108,10 +108,15 @@ export function unmatchedDownloads(rows: Download[]): Download[] {
 	return rows.filter((d) => d.status === 'unmatched').sort(newestFirst);
 }
 
+/** Imported downloads that still upload to others, newest first. */
+export function seedingDownloads(rows: Download[]): Download[] {
+	return rows.filter((d) => d.seeding).sort(newestFirst);
+}
+
 /** Downloads that are over and need nothing from the user, newest first. */
 export function pastDownloads(rows: Download[]): Download[] {
 	const attention = new Set(needsAttention(rows).map((d) => d.id));
-	return rows.filter((d) => !isActive(d) && d.status !== 'unmatched' && !attention.has(d.id)).sort(newestFirst);
+	return rows.filter((d) => !isActive(d) && !d.seeding && d.status !== 'unmatched' && !attention.has(d.id)).sort(newestFirst);
 }
 
 /** Running downloads, newest first. */
@@ -139,13 +144,22 @@ export function downloadPercent(d: Download): number {
 	return d.progress ? percent(d.progress.bytes_completed, d.progress.bytes_total) : 0;
 }
 
-/** What a running download is doing, in the same words everywhere. */
+/** What a running or seeding download is doing, in the same words everywhere. */
 export function activity(d: Download): string {
 	if (d.status === 'completed') return 'Importing';
 	if (d.paused) return 'Paused';
 	if (!d.progress) return 'Not running';
+	if (d.seeding) return d.progress.upload_rate > 0 ? `↑ ${formatRate(d.progress.upload_rate)}` : 'Idle';
 	if (!d.progress.have_info) return 'Fetching metadata…';
 	return `${formatRate(d.progress.download_rate)} · ${formatETA(d.progress.eta_seconds)} left`;
+}
+
+/** What a seeding download has uploaded, and that as a multiple of its size. */
+export function uploadedSummary(d: Download): string {
+	const uploaded = d.seeding?.uploaded_bytes ?? 0;
+	const size = d.progress?.bytes_total || d.size;
+	const summary = `${formatBytes(uploaded)} uploaded`;
+	return size > 0 ? `${summary} · ratio ${(uploaded / size).toFixed(1)}` : summary;
 }
 
 /** The progress bar's colour: green while importing, grey while standing still. */

@@ -2,8 +2,8 @@
 	import { IconButton, ProgressBar, Text } from '#lib/components/atoms/index.js';
 	import PeerSummary from './PeerSummary.svelte';
 	import { backdropURL, posterURL } from '#lib/api/client.js';
-	import { activity, activityTone, downloadName, downloadPercent } from '#lib/domain/downloads.js';
-	import { formatBytes, formatRate } from '#lib/utils/format.js';
+	import { activity, activityTone, downloadName, downloadPercent, uploadedSummary } from '#lib/domain/downloads.js';
+	import { formatBytes, formatDuration, formatRate } from '#lib/utils/format.js';
 	import type { Download } from '#lib/api/types.js';
 
 	interface Props {
@@ -11,8 +11,9 @@
 		/** The title's library page; left out on that page itself. */
 		href?: string;
 		busy?: boolean;
-		onpause: () => void;
-		onresume: () => void;
+		/** Pausing is for downloads that are not finished. */
+		onpause?: () => void;
+		onresume?: () => void;
 		onremove: () => void;
 		onpeers: () => void;
 	}
@@ -29,11 +30,15 @@
 	<div class="info">
 		<div class="title">
 			{#if href}<a {href}>{name}</a>{:else}<span>{name}</span>{/if}
-			<span class="percent">{d.status === 'completed' ? 'Importing' : `${Math.floor(pct)}%`}</span>
+			{#if !d.seeding}<span class="percent">{d.status === 'completed' ? 'Importing' : `${Math.floor(pct)}%`}</span>{/if}
 		</div>
-		<ProgressBar value={pct} label="Download progress" tone={activityTone(d)} />
+		{#if !d.seeding}<ProgressBar value={pct} label="Download progress" tone={activityTone(d)} />{/if}
 		<div class="facts">
-			{#if d.status === 'completed'}
+			{#if d.seeding}
+				<span class:live={(p?.upload_rate ?? 0) > 0}>{activity(d)}</span>
+				<span>{uploadedSummary(d)}</span>
+				<span>Seeded for {formatDuration(d.seeding.seeded_seconds)}</span>
+			{:else if d.status === 'completed'}
 				<span>Moving the files into your library</span>
 			{:else}
 				<span>{p?.have_info ? `${formatBytes(p.bytes_completed)} of ${formatBytes(p.bytes_total)}` : formatBytes(d.size)}</span>
@@ -113,6 +118,9 @@
 		color: var(--color-text-muted);
 		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
+	}
+	.live {
+		color: var(--color-text);
 	}
 	.actions {
 		display: flex;

@@ -50,6 +50,18 @@ func TestSeedingStopsAtLimit(t *testing.T) {
 		_, ok := svc.Engine.CurrentEngine().Get(hash)
 		return ok
 	}
+	// reported is what the queue says about seeding.
+	reported := func() *acquire.Seeding {
+		t.Helper()
+		queue, err := svc.Acquire.Queue(ctx, acquire.QueueFilter{})
+		if err != nil || len(queue) != 1 {
+			t.Fatalf("queue = %+v, %v", queue, err)
+		}
+		return queue[0].Seeding
+	}
+	if reported() != nil {
+		t.Error("queue reports seeding before the import")
+	}
 	for deadline := time.Now().Add(60 * time.Second); movie.FilePath == nil; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("not imported in time")
@@ -78,6 +90,9 @@ func TestSeedingStopsAtLimit(t *testing.T) {
 	if !seeding() {
 		t.Fatal("stopped seeding without a limit")
 	}
+	if got := reported(); got == nil || got.UploadedBytes != 5 || got.SeededSeconds < 3*3600 {
+		t.Errorf("queue reports seeding %+v, want 5 bytes and 3 hours", got)
+	}
 	limit(4)
 	if !seeding() {
 		t.Fatal("stopped seeding before the limit")
@@ -85,6 +100,9 @@ func TestSeedingStopsAtLimit(t *testing.T) {
 	limit(3)
 	if seeding() {
 		t.Fatal("still seeding at the limit")
+	}
+	if got := reported(); got != nil {
+		t.Errorf("queue reports seeding %+v after the limit", got)
 	}
 	row, err := env.Store.GetDownload(ctx, id)
 	if err != nil || !row.SeedingStopped || row.Status != media.DownloadImported || row.SeededSeconds < 3*3600 {
