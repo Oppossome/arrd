@@ -152,6 +152,11 @@ function activity(d) {
 	if (d.status === 'queued') return 'Starting';
 	return d.paused ? 'Paused' : `${rate(d.down)} · ${d.eta} left`;
 }
+/** The same for a download that is seeding; live uploads stand out. */
+function seedingActivity(d) {
+	if (state.vpnDown) return '<span>Stopped, VPN is down</span>';
+	return d.up ? `<span class="live">↑ ${rate(d.up)} to ${plural(d.peers, 'peer')}</span>` : '<span>Idle</span>';
+}
 const activityTone = (d) => (d.status === 'importing' ? 'success' : isMoving(d) ? 'info' : 'neutral');
 const downloadName = (d) => `${find(d.kind, d.item).title}${d.episodes ? ` ${episodeCode(d.season, d.episodes)}` : ''}`;
 const downloadProgress = (d) => progress(d.percent, `${downloadName(d)} progress`, activityTone(d));
@@ -344,7 +349,7 @@ const ACTIONS = {
 		const item = find(d.kind, d.item);
 		const hasFiles = d.episodes ? d.episodes.some((e) => statusOf('show', item, d.season, e).status === 'have') : Boolean(item.file);
 		const after = hasFiles || d.status === 'imported' ? 'Files already in your library are kept.' : `${item.title} stays in your library, so arrd may look for it again while it’s monitored.`;
-		confirmDialog('Remove download?', `<p>${isActive(d) ? 'This stops' : 'This forgets'} <span class="mono">${d.release}</span>. ${after}</p>${toggle('delete-data', 'Also delete the downloaded data', false)}`, 'Remove', (dialog) => {
+		confirmDialog('Remove download?', `<p>${isActive(d) ? 'This stops' : isSeeding(d) ? 'This stops seeding' : 'This forgets'} <span class="mono">${d.release}</span>. ${after}</p>${toggle('delete-data', 'Also delete the downloaded data', false)}`, 'Remove', (dialog) => {
 			const deleted = $('#delete-data', dialog).checked;
 			removeDownload(id);
 			toast(`Removed the download${deleted ? ' and its data' : ''}`);

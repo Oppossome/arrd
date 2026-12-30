@@ -5,7 +5,7 @@
 // the tab. Add ?reset to any page to start over. states.html lists the other
 // switches (?vpn=down, ?library=empty, ?files=unreadable).
 
-const STORE_KEY = 'arrd-mockup-5';
+const STORE_KEY = 'arrd-mockup-6';
 const query = new URLSearchParams(location.search);
 
 function initialState() {
@@ -70,10 +70,13 @@ const download = (id) => state.downloads.find((d) => d.id === Number(id));
 const isActive = (d) => ['queued', 'downloading', 'importing'].includes(d.status);
 const activeDownloads = () => state.downloads.filter(isActive);
 const unmatchedDownloads = () => state.downloads.filter((d) => d.status === 'unmatched');
+/** Imported, but still uploading to others. */
+const isSeeding = (d) => Boolean(d.seeding);
+const seedingDownloads = () => state.downloads.filter(isSeeding);
 const failedDownloads = () => state.downloads.filter((d) => d.status === 'failed');
 const downloadsOf = (kind, item) => state.downloads.filter((d) => d.kind === kind && d.item === item.id);
 const isMoving = (d) => d.status === 'downloading' && !d.paused && !state.vpnDown;
-const totalSpeed = (direction) => (state.vpnDown ? 0 : state.downloads.filter((d) => isActive(d) && !d.paused).reduce((sum, d) => sum + (d[direction] ?? 0), 0));
+const totalSpeed = (direction) => (state.vpnDown ? 0 : state.downloads.filter((d) => (isActive(d) || isSeeding(d)) && !d.paused).reduce((sum, d) => sum + (d[direction] ?? 0), 0));
 
 /** When something that isn't out yet will be; undefined once it is. */
 const releaseDate = (kind, item, season, episode) => (kind === 'movie' ? item.out : item.airs?.[season]?.[episode]);
@@ -351,7 +354,7 @@ function pickFile(d, index, pick) {
 function importMatched(d, picks) {
 	const show = find('show', d.item);
 	show.also = [...new Set([...(show.also ?? []), ...picks])];
-	Object.assign(d, { status: 'imported', when: 'Just now', files: undefined });
+	Object.assign(d, { status: 'imported', when: 'Just now', files: undefined, seeding: { uploaded: 0, time: 'less than an hour' } });
 	state.downloads = [d, ...state.downloads.filter((x) => x !== d)]; // newest first
 	changed();
 }

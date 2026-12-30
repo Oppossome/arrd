@@ -62,6 +62,8 @@ const EPISODES = [
 //   pick: 'season:episode', 'none' (not an episode) or '' (not matched)
 //   by: who picked it: 'name' (number and name agree), 'number' or 'you'
 //   why: explains the pick, or why there is none. suggest: a likely pick.
+// seeding: an imported download that still uploads: GB uploaded so far and for how
+//   long. Without it, seeding has ended.
 // episodes: what a show's download contains; left out for a batch of the whole
 // show. Sizes in GB, speeds in MB/s.
 
@@ -89,9 +91,9 @@ const DOWNLOADS = [
 	{ id: 3, kind: 'show', item: 3, season: 2, episodes: [6], release: 'Low.Orbit.Kitchen.S02E06.1080p.WEB-DL.H264-FERN', quality: 'WEBDL-1080p', status: 'downloading', paused: true, percent: 12, size: 1.2, down: 2.1, up: 0, eta: '9 min', peers: 6 },
 	{ id: 4, kind: 'movie', item: 10, release: 'Night.Shift.at.the.Observatory.2022.1080p.WEB-DL.H264-MOSS', quality: 'WEBDL-1080p', status: 'importing', percent: 100, size: 5.7, down: 0, up: 0.4, peers: 11 },
 	{ id: 5, kind: 'movie', item: 6, release: 'The.Ninth.Ferryman.2024.1080p.WEB-DL.H264-PIKA', quality: 'WEBDL-1080p', status: 'failed', size: 7.2, error: 'No video file found in the finished download.', when: 'Yesterday' },
-	{ id: 6, kind: 'movie', item: 4, release: 'Lanterns.at.Low.Tide.2023.1080p.WEB-DL.H264-LuMEN', quality: 'WEBDL-1080p', status: 'imported', size: 8.9, when: 'Yesterday' },
-	{ id: 7, kind: 'show', item: 2, season: 4, episodes: [1, 2, 3, 4, 5, 6, 7, 8], release: 'Marrow.Lane.S04.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'imported', size: 34.1, when: '3 days ago' },
-	{ id: 8, kind: 'movie', item: 7, release: 'Copper.Weather.2011.1080p.WEB-DL.H264-FERN', quality: 'WEBDL-1080p', status: 'imported', size: 6.2, when: '5 days ago' },
+	{ id: 6, kind: 'movie', item: 4, release: 'Lanterns.at.Low.Tide.2023.1080p.WEB-DL.H264-LuMEN', quality: 'WEBDL-1080p', status: 'imported', size: 8.9, when: 'Yesterday', up: 0.9, peers: 5, seeding: { uploaded: 5.3, time: '1 day' } },
+	{ id: 7, kind: 'show', item: 2, season: 4, episodes: [1, 2, 3, 4, 5, 6, 7, 8], release: 'Marrow.Lane.S04.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'imported', size: 34.1, when: '3 days ago', up: 1.6, peers: 12, seeding: { uploaded: 61.4, time: '3 days' } },
+	{ id: 8, kind: 'movie', item: 7, release: 'Copper.Weather.2011.1080p.WEB-DL.H264-FERN', quality: 'WEBDL-1080p', status: 'imported', size: 6.2, when: '5 days ago', up: 0, peers: 0, seeding: { uploaded: 2.1, time: '5 days' } },
 	{ id: 9, kind: 'show', item: 5, season: 1, episodes: [1, 2, 3, 4, 5], release: 'Kestrel.and.Vane.S01E01-E05.1080p.WEB-DL.H264-MOSS', quality: 'WEBDL-1080p', status: 'imported', size: 12.8, when: '6 days ago' },
 	{ id: 10, kind: 'movie', item: 9, release: 'A.Winter.for.Magpies.2014.1080p.BluRay.x264-QUILL', quality: 'Bluray-1080p', status: 'imported', size: 10.6, when: '9 days ago' },
 	{ id: 11, kind: 'show', item: 10, release: '[PIKA] Cinder Street Choir [1080p WEB-DL x264 Dual-Audio]', quality: 'WEBDL-1080p', status: 'unmatched', size: 35.1, when: 'Today', files: choirFiles() }
