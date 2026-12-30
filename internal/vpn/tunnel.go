@@ -173,7 +173,7 @@ func (t *Tunnel) Listen(network, address string) (net.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("vpn listen %s %s: %w", network, ap, err)
 	}
-	return l, nil
+	return tunnelListener{l}, nil
 }
 
 // ListenPacket opens a UDP socket on the tunnel interface.

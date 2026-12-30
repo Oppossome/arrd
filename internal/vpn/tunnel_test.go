@@ -2,9 +2,11 @@ package vpn_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"testing"
 	"time"
 
@@ -122,5 +124,51 @@ func TestTunnelLookupWithoutDNSFails(t *testing.T) {
 	a, _ := vpntest.Pair(t)
 	if _, err := a.LookupHost(context.Background(), "example.com"); err == nil {
 		t.Fatal("lookup succeeded on a tunnel without DNS servers")
+	}
+}
+
+// A peer can reset a connection at any time, and callers still need to know
+// who it was.
+func TestTunnelRemoteAddrSurvivesReset(t *testing.T) {
+	a, b := vpntest.Pair(t)
+	l, err := b.Listen("tcp4", ":8082")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testutil.Close(t, l)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client, err := a.DialContext(ctx, "tcp4", netip.AddrPortFrom(vpntest.AddrB, 8082).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testutil.Close(t, server)
+
+	// Closing with unread data makes the client send a reset.
+	if _, err := server.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(client, make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Close(t, client)
+	if err := server.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Read(make([]byte, 1)); err == nil || errors.Is(err, io.EOF) || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("read = %v, want a connection reset", err)
+	}
+
+	got := server.RemoteAddr()
+	if got == nil {
+		t.Fatal("remote address is gone after the reset")
+	}
+	if ap, err := netip.ParseAddrPort(got.String()); err != nil || ap.Addr() != vpntest.AddrA {
+		t.Errorf("remote address = %v (%v), want %v", got, err, vpntest.AddrA)
 	}
 }
