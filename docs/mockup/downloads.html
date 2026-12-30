@@ -39,16 +39,24 @@
 			<div class="dl-actions">${pauseButton(d)}${removeButton(d)}</div></li>`;
 	}
 
+	function seedingRow(d) {
+		return `<li>${thumb(d)}<div class="dl-text"><div class="dl-title">${titleLink(d)}</div>
+			<span class="facts">${seedingActivity(d)}<span>${d.seeding.uploaded} GB uploaded · ratio ${(d.seeding.uploaded / d.size).toFixed(1)}</span><span>Seeded for ${d.seeding.time}</span></span><span class="mono">${escapeHTML(d.release)}</span></div>
+			<div class="dl-actions">${removeButton(d)}</div></li>`;
+	}
+
 	function draw() {
+		const seeding = seedingDownloads();
 		const active = activeDownloads();
 		const pausable = active.filter((d) => d.status !== 'importing');
 		const attention = [...unmatchedDownloads().map(unmatchedRow), ...failedDownloads().map(failedRow)];
-		const past = state.downloads.filter((d) => d.status === 'imported');
+		const past = state.downloads.filter((d) => d.status === 'imported' && !isSeeding(d));
 		render($('#status'), `${vpnStatus()}${speeds()}${button(`${icon('plus')}Add your own…`, 'own-release', '', { name: 'Add your own magnet link or .torrent file' })}`);
 		render($('#groups'), `
 			${attention.length ? `<section class="section" aria-label="Needs attention"><h2>Needs attention</h2><ul class="downloads">${attention.join('')}</ul></section>` : ''}
 			<section class="section" aria-label="Active"><div class="section-head"><h2>Active</h2><span class="muted">${active.length}</span>${pausable.length ? button(pausable.some((d) => !d.paused) ? `${icon('pause')}Pause all` : `${icon('play')}Resume all`, 'pause-all', '', { cls: 'sm end' }) : ''}</div>
 				${active.length ? `<ul class="downloads">${active.map(activeRow).join('')}</ul>` : '<p class="small muted">Nothing is downloading. New downloads show up here.</p>'}</section>
+			${seeding.length ? `<section class="section" aria-label="Seeding"><div class="section-head"><h2>Seeding</h2><span class="muted">${seeding.length}</span></div><ul class="downloads">${seeding.map(seedingRow).join('')}</ul></section>` : ''}
 			${past.length ? `<section class="section" aria-label="History"><h2>History</h2><ul class="history">${past.map((d) => `<li>${titleLink(d)}<span class="mono">${d.release}</span><span class="muted">${d.size} GB</span><span class="muted">Imported ${d.when.toLowerCase()}</span>${removeButton(d)}</li>`).join('')}</ul></section>` : ''}`);
 	}
 	startPage(draw);

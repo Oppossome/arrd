@@ -2001,6 +2001,14 @@ components:
           type: array
           description: Connected peers by country, most first.
           items: { $ref: "#/components/schemas/CountryCount" }
+    Seeding:
+      type: object
+      additionalProperties: false
+      required: [uploaded_bytes, seeded_seconds]
+      description: What an imported download has given back so far. Updated about once a minute.
+      properties:
+        uploaded_bytes: { type: integer, format: int64 }
+        seeded_seconds: { type: integer, format: int64 }
     CountryCount:
       type: object
       additionalProperties: false
@@ -2034,6 +2042,9 @@ components:
         completed_at: { type: string }
         imported_at: { type: string }
         progress: { $ref: "#/components/schemas/Progress" }
+        seeding:
+          description: Only set while an imported download still seeds, or will once the engine runs again.
+          allOf: [{ $ref: "#/components/schemas/Seeding" }]
     DownloadFiles:
       type: object
       additionalProperties: false

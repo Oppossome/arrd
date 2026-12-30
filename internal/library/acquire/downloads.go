@@ -57,6 +57,13 @@ type Download struct {
 	// PeerCountries counts connected peers by country, most first; nil if
 	// not in the engine.
 	PeerCountries []CountryCount `json:"peer_countries,omitempty"`
+	Seeding       *Seeding       `json:"seeding,omitempty"` // nil unless imported and still seeding
+}
+
+// Seeding is what an imported download has given back, as last saved.
+type Seeding struct {
+	UploadedBytes int64 `json:"uploaded_bytes"`
+	SeededSeconds int64 `json:"seeded_seconds"`
 }
 
 // CountryCount is how many peers are in one country. Country is an ISO
@@ -82,15 +89,29 @@ func (s *Service) downloadFromRow(eng *torrent.Engine, r db.Download) Download {
 	if r.Status == media.DownloadCompleted && r.NeedsMatch {
 		d.Status = media.DownloadUnmatched
 	}
+	seeding := &Seeding{UploadedBytes: r.UploadedBytes, SeededSeconds: r.SeededSeconds}
 	if eng == nil {
+		if willSeed(r) {
+			d.Seeding = seeding
+		}
 		return d
 	}
 	if dl, ok := eng.Get(r.InfoHash); ok {
+		if r.Status == media.DownloadImported && !r.SeedingStopped {
+			d.Seeding = seeding
+		}
 		p := dl.Progress()
 		d.Progress = &p
 		d.PeerCountries = countPeerCountries(s.locatePeers(dl.Peers()))
 	}
 	return d
+}
+
+// willSeed reports whether a new engine seeds an imported download: no limit
+// was reached, and its data is still there (not with import mode "move", or
+// once the user cleaned up).
+func willSeed(r db.Download) bool {
+	return r.Status == media.DownloadImported && !r.SeedingStopped && seedDataPresent(r)
 }
 
 // locatePeers adds each peer's country.
@@ -376,13 +397,11 @@ func (s *Service) RestoreDownloads(ctx context.Context, eng *torrent.Engine) err
 		return fmt.Errorf("list downloads: %w", err)
 	}
 	for _, r := range rows {
-		if r.Status == media.DownloadFailed || r.SeedingStopped {
+		if r.Status == media.DownloadFailed {
 			continue
 		}
-		if r.Status == media.DownloadImported && !seedDataPresent(r) {
-			// Imported with mode "move" (or cleaned up by the user): there is
-			// nothing left to seed, and re-adding would download it again.
-			continue
+		if r.Status == media.DownloadImported && !willSeed(r) {
+			continue // re-adding one without its data would download it again
 		}
 		if err := s.ensureInEngine(ctx, eng, r); err != nil {
 			s.log.Error().Int64("download", r.ID).Str("release", r.ReleaseTitle).Err(err).Msg("restore download")

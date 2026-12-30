@@ -35,19 +35,23 @@ export function timeAgo(iso: string | undefined, now: Date = new Date()): string
 	// Go encodes "no date" as year 1; treat anything before 1970 as unknown.
 	if (Number.isNaN(t.getTime()) || t.getUTCFullYear() < 1970) return 'unknown';
 	const s = Math.round((now.getTime() - new Date(iso).getTime()) / 1000);
-	if (s < 60) return 'just now';
+	return s < 60 ? 'just now' : `${formatDuration(s)} ago`;
+}
+
+/** A length of time in its largest unit, e.g. "3 days" or "1 hour". */
+export function formatDuration(seconds: number): string {
 	const units: [number, string][] = [
 		[60 * 60 * 24, 'day'],
 		[60 * 60, 'hour'],
 		[60, 'minute']
 	];
 	for (const [secs, name] of units) {
-		if (s >= secs) {
-			const n = Math.floor(s / secs);
-			return `${n} ${name}${n === 1 ? '' : 's'} ago`;
+		if (seconds >= secs) {
+			const n = Math.floor(seconds / secs);
+			return `${n} ${name}${n === 1 ? '' : 's'}`;
 		}
 	}
-	return 'just now';
+	return 'less than a minute';
 }
 
 /** "S01E02" */

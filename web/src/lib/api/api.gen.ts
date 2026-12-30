@@ -1622,6 +1622,13 @@ export interface components {
             /** @description Connected peers by country, most first. */
             countries: components["schemas"]["CountryCount"][];
         };
+        /** @description What an imported download has given back so far. Updated about once a minute. */
+        Seeding: {
+            /** Format: int64 */
+            uploaded_bytes: number;
+            /** Format: int64 */
+            seeded_seconds: number;
+        };
         CountryCount: {
             /** @description ISO 3166-1 alpha-2 code; empty when the location is unknown. */
             country: string;
@@ -1656,6 +1663,8 @@ export interface components {
             completed_at?: string;
             imported_at?: string;
             progress?: components["schemas"]["Progress"];
+            /** @description Only set while an imported download still seeds, or will once the engine runs again. */
+            seeding?: components["schemas"]["Seeding"];
         };
         DownloadFiles: {
             /** @description Episodes that already have a file get the one from this download. */

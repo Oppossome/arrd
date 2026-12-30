@@ -7,7 +7,9 @@ import {
 	itemDownloads,
 	needsAttention,
 	pastDownloads,
-	retryTarget
+	retryTarget,
+	seedingDownloads,
+	uploadedSummary
 } from './downloads';
 import type { Download, Progress } from '../api/types';
 
@@ -110,6 +112,30 @@ describe('needsAttention', () => {
 		expect(needsAttention(rows)).toEqual([open, otherShow]);
 		// Everything else that is over is history.
 		expect(new Set(pastDownloads(rows))).toEqual(new Set([replaced, newer, unmatched]));
+	});
+});
+
+describe('seeding', () => {
+	const seeding = { uploaded_bytes: 1536, seeded_seconds: 60 };
+
+	it('keeps a download out of the history until it stops', () => {
+		const running = dl({ status: 'imported', seeding });
+		const over = dl({ status: 'imported' });
+		expect(seedingDownloads([running, over])).toEqual([running]);
+		expect(pastDownloads([running, over])).toEqual([over]);
+	});
+
+	it('says whether anything is being uploaded', () => {
+		const at = (upload_rate: number) => dl({ status: 'imported', seeding, progress: { ...progress(1, 1), upload_rate } });
+		expect(activity(at(2048))).toBe('↑ 2.0 KiB/s');
+		expect(activity(at(0))).toBe('Idle');
+		expect(activity(dl({ status: 'imported', seeding }))).toBe('Not running');
+	});
+
+	it('gives the ratio to the real size once that is known', () => {
+		expect(uploadedSummary(dl({ size: 1024, seeding }))).toBe('1.5 KiB uploaded · ratio 1.5');
+		expect(uploadedSummary(dl({ size: 1024, seeding, progress: progress(3072, 3072) }))).toBe('1.5 KiB uploaded · ratio 0.5');
+		expect(uploadedSummary(dl({ size: 0, seeding }))).toBe('1.5 KiB uploaded');
 	});
 });
 

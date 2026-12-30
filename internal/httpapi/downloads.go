@@ -55,7 +55,15 @@ func toAPIDownload(d acquire.Download) apigen.Download {
 		CompletedAt:  d.CompletedAt,
 		ImportedAt:   d.ImportedAt,
 		Progress:     toAPIProgress(d.Progress, d.PeerCountries),
+		Seeding:      toAPISeeding(d.Seeding),
 	}
+}
+
+func toAPISeeding(s *acquire.Seeding) *apigen.Seeding {
+	if s == nil {
+		return nil
+	}
+	return &apigen.Seeding{UploadedBytes: s.UploadedBytes, SeededSeconds: s.SeededSeconds}
 }
 
 func toAPIProgress(p *torrent.Progress, countries []acquire.CountryCount) *apigen.Progress {

@@ -57,6 +57,27 @@ describe('DownloadList', () => {
 		expect(within(past).getAllByRole('listitem')).toHaveLength(1);
 	});
 
+	it('lists what is seeding apart from the history', async () => {
+		const seeding = { uploaded_bytes: 500, seeded_seconds: 3600 };
+		mockFetch(
+			queue([
+				download({ movie_id: 4, title: 'Lantern Bay', status: 'imported', seeding, progress: progress() }),
+				download({ movie_id: 5, title: 'Old Pier', status: 'imported' })
+			])
+		);
+		renderWithClient(DownloadList, { ondownload: vi.fn() });
+
+		const region = await screen.findByRole('region', { name: 'Seeding' });
+		expect(within(region).getAllByRole('article')).toHaveLength(1);
+		expect(within(region).getByRole('link', { name: 'Lantern Bay' })).toHaveAttribute('href', '/library/movies/4');
+		const past = screen.getByRole('region', { name: 'History' });
+		expect(within(past).queryByText('Lantern Bay')).toBeNull();
+
+		await fireEvent.click(within(region).getByRole('button', { name: 'Remove' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Remove download' });
+		expect(within(dialog).getByText(/Stop seeding and forget/)).toBeInTheDocument();
+	});
+
 	it('says so when nothing is downloading', async () => {
 		mockFetch(queue([]));
 		renderWithClient(DownloadList, { ondownload: vi.fn() });

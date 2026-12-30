@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { download, progress } from '../../../test/fixtures';
+import type { Download } from '#lib/api/types.js';
 import DownloadRow from './DownloadRow.svelte';
 
 const handlers = () => ({ onpause: vi.fn(), onresume: vi.fn(), onremove: vi.fn(), onpeers: vi.fn() });
@@ -51,6 +52,22 @@ describe('DownloadRow', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
 		expect(h.onresume).toHaveBeenCalledOnce();
 		expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+	});
+
+	it('shows what a seeding download has given back', async () => {
+		const seeding = { uploaded_bytes: 1500, seeded_seconds: 2 * 86_400 };
+		const row = (over: Partial<Download>) => ({ download: download({ status: 'imported', seeding, ...over }), onremove: vi.fn(), onpeers: vi.fn() });
+		const { rerender } = render(DownloadRow, { props: row({ progress: progress({ upload_rate: 2048 }) }) });
+		expect(screen.getByText('↑ 2.0 KiB/s')).toBeInTheDocument();
+		expect(screen.getByText('1.5 KiB uploaded · ratio 1.5')).toBeInTheDocument();
+		expect(screen.getByText('Seeded for 2 days')).toBeInTheDocument();
+		expect(screen.queryByRole('progressbar')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+
+		await rerender(row({ progress: progress() }));
+		expect(screen.getByText('Idle')).toBeInTheDocument();
+		await rerender(row({}));
+		expect(screen.getByText('Not running')).toBeInTheDocument();
 	});
 
 	it('cannot pause a finished download that is being imported', () => {
