@@ -141,7 +141,7 @@ func (s *Service) CompleteSetup(ctx context.Context, in SetupInput) (SetupResult
 	var session string
 
 	err = s.store.WithTx(ctx, func(q *db.Queries) error {
-		if _, err := q.CreateAppSettings(ctx, db.CreateAppSettingsParams{APIKey: apiKey, TMDBAPIKey: in.TMDBAPIKey, PasswordHash: passwordHash}); err != nil {
+		if _, err := q.CreateAppSettings(ctx, db.CreateAppSettingsParams{APIKey: apiKey, TMDBAPIKey: in.TMDBAPIKey}); err != nil {
 			if apperr.IsUniqueViolation(err) {
 				return errSetupDone()
 			}
@@ -168,7 +168,11 @@ func (s *Service) CompleteSetup(ctx context.Context, in SetupInput) (SetupResult
 				return err
 			}
 		}
-		session, err = s.auth.CreateSession(ctx, q)
+		admin, err := q.CreateUser(ctx, db.CreateUserParams{Username: auth.AdminUsername, PasswordHash: passwordHash, Role: string(auth.RoleAdmin)})
+		if err != nil {
+			return err
+		}
+		session, err = s.auth.CreateSession(ctx, q, admin.ID)
 		return err
 	})
 	if err != nil {

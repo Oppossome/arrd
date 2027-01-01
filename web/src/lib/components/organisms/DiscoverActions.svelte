@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { Badge, Button, Icon } from '#lib/components/atoms/index.js';
 	import { libraryHref } from '#lib/nav/links.js';
 	import { queries } from '#lib/api/query.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 	import AddTitleDialog from './AddTitleDialog.svelte';
+	import RequestActions from './RequestActions.svelte';
 
 	interface Props {
 		kind: 'movies' | 'series';
@@ -20,9 +22,12 @@
 	const inLibrary = $derived(item?.library_id ? libraryHref(kind, item.library_id) : undefined);
 	const collection = $derived(kind === 'movies' ? movie.data?.collection : undefined);
 	let adding = $state(false);
+	const requester = useIsRequester();
 </script>
 
-{#if item}
+{#if requester}
+	<RequestActions {kind} {tmdbId} />
+{:else if item}
 	{#if inLibrary}
 		<Badge tone="success">In library</Badge>
 		<Button variant="primary" href={inLibrary}>Open in library</Button>

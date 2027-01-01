@@ -9,7 +9,6 @@ type AppSetting struct {
 	SetupCompletedAt string
 	APIKey           string
 	TMDBAPIKey       string
-	PasswordHash     string
 	ExposeLAN        bool
 }
 
@@ -136,6 +135,19 @@ type QualitySetting struct {
 	MaxSizeMB     int64
 }
 
+type Request struct {
+	ID         int64
+	UserID     int64
+	MediaType  string
+	TMDBID     int64
+	Season     int64
+	Status     string
+	Title      string
+	Year       int64
+	PosterPath *string
+	CreatedAt  string
+}
+
 type RootFolder struct {
 	ID        int64
 	MediaType string
@@ -164,9 +176,19 @@ type Series struct {
 
 type Session struct {
 	IDHash     string
+	UserID     int64
 	CreatedAt  string
 	ExpiresAt  string
 	LastSeenAt string
+}
+
+type User struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	Role         string
+	AutoApprove  bool
+	CreatedAt    string
 }
 
 type VPNSetting struct {

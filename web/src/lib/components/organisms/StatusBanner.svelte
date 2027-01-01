@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { Icon, Link, Text } from '#lib/components/atoms/index.js';
 	import { queries } from '#lib/api/query.js';
 
-	const status = createQuery(() => queries.status());
+	const requester = useIsRequester();
+	const status = createQuery(() => ({ ...queries.status(), enabled: !requester }));
 </script>
 
 {#if status.data && !status.data.downloads_available}

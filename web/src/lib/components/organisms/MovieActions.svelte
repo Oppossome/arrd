@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { goto } from '$app/navigation';
 	import { Badge, Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
 	import { ConfirmDialog, ErrorMessage, MonitorToggle } from '#lib/components/molecules/index.js';
@@ -9,6 +10,7 @@
 	import { notOutYet } from '#lib/domain/library.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
+	import RequestActions from './RequestActions.svelte';
 
 	interface Props {
 		id: number;
@@ -18,7 +20,8 @@
 	let { id, ondownload }: Props = $props();
 
 	const movie = createQuery(() => queries.movie(id));
-	const queue = createQuery(() => queries.queue({ movieId: id }));
+	const requester = useIsRequester();
+	const queue = createQuery(() => ({ ...queries.queue({ movieId: id }), enabled: !requester }));
 	const active = $derived(activeDownloads(queue.data ?? [])[0]);
 	const failed = $derived(needsAttention(queue.data ?? []).length > 0);
 	// TMDB's view of the movie says which collection, if any, it belongs to.
@@ -41,6 +44,8 @@
 
 {#if movie.isError}
 	<ErrorMessage error={movie.error} />
+{:else if movie.data && requester}
+	<div class="actions"><RequestActions kind="movies" tmdbId={movie.data.tmdb_id} /></div>
 {:else if movie.data}
 	{@const m = movie.data}
 	<div class="stack">

@@ -3,17 +3,16 @@
 // and follow titles in arrd. The API is Seerr's, described by its
 // seerr-api.yml, and not part of tools/openapi.yaml.
 //
-// arrd has one user and no approval step, so the two models are matched up
-// without storing anything extra:
+// Seerr's users are arrd's, and requests match up with arrd's like this:
 //
-//   - Every caller is user 1, an administrator.
+//   - The API key acts as the first admin, or as the user in X-Api-User.
 //   - A monitored title is an approved request, and a completed one once it is
-//     downloaded. Requesting monitors and searches; declining or deleting a
-//     request unmonitors. Files and running downloads are left alone.
-//   - A title has the same id as media and as a request.
+//     downloaded. It is credited to those who asked for it, else the admin.
+//     Declining or deleting it unmonitors; files and running downloads are
+//     left alone.
+//   - An approved request has the same id as its title. Pending and declined
+//     requests are one per user, with ids from ticketIDBase.
 //   - There is one Radarr and one Sonarr server, both arrd itself, and no 4K.
-//
-// Titles are TMDB's own JSON with Seerr's field names.
 package seerr
 
 import (

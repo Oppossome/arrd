@@ -17,6 +17,9 @@ export const importHref = (rootFolderId?: number) =>
 /** Everything being downloaded, and what became of past downloads. */
 export const DOWNLOADS = '/downloads';
 
+/** Titles people asked for. */
+export const REQUESTS = '/requests';
+
 /** Saying which episodes the files of a download are. */
 export const matchHref = (downloadId: number) => `${DOWNLOADS}/${downloadId}/match`;
 

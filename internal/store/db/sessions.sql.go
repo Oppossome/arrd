@@ -10,18 +10,24 @@ import (
 )
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (id_hash, created_at, last_seen_at, expires_at)
-VALUES (?1, CAST(?2 AS TEXT), CAST(?2 AS TEXT), ?3)
+INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at)
+VALUES (?1, ?2, CAST(?3 AS TEXT), CAST(?3 AS TEXT), ?4)
 `
 
 type CreateSessionParams struct {
 	IDHash    string
+	UserID    int64
 	Now       string
 	ExpiresAt string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
-	_, err := q.db.ExecContext(ctx, createSession, arg.IDHash, arg.Now, arg.ExpiresAt)
+	_, err := q.db.ExecContext(ctx, createSession,
+		arg.IDHash,
+		arg.UserID,
+		arg.Now,
+		arg.ExpiresAt,
+	)
 	return err
 }
 
@@ -38,11 +44,16 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, now string) (int64,
 }
 
 const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
-DELETE FROM sessions WHERE id_hash != ?1
+DELETE FROM sessions WHERE user_id = ?1 AND id_hash != ?2
 `
 
-func (q *Queries) DeleteOtherSessions(ctx context.Context, keepIDHash string) error {
-	_, err := q.db.ExecContext(ctx, deleteOtherSessions, keepIDHash)
+type DeleteOtherSessionsParams struct {
+	UserID     int64
+	KeepIDHash string
+}
+
+func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessionsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOtherSessions, arg.UserID, arg.KeepIDHash)
 	return err
 }
 
@@ -56,7 +67,9 @@ func (q *Queries) DeleteSession(ctx context.Context, idHash string) error {
 }
 
 const getValidSession = `-- name: GetValidSession :one
-SELECT id_hash, created_at, expires_at, last_seen_at FROM sessions WHERE id_hash = ?1 AND expires_at > CAST(?2 AS TEXT)
+SELECT users.id, users.username, users.password_hash, users.role, users.auto_approve, users.created_at, sessions.last_seen_at FROM sessions
+JOIN users ON users.id = sessions.user_id
+WHERE sessions.id_hash = ?1 AND sessions.expires_at > CAST(?2 AS TEXT)
 `
 
 type GetValidSessionParams struct {
@@ -64,13 +77,21 @@ type GetValidSessionParams struct {
 	Now    string
 }
 
-func (q *Queries) GetValidSession(ctx context.Context, arg GetValidSessionParams) (Session, error) {
+type GetValidSessionRow struct {
+	User       User
+	LastSeenAt string
+}
+
+func (q *Queries) GetValidSession(ctx context.Context, arg GetValidSessionParams) (GetValidSessionRow, error) {
 	row := q.db.QueryRowContext(ctx, getValidSession, arg.IDHash, arg.Now)
-	var i Session
+	var i GetValidSessionRow
 	err := row.Scan(
-		&i.IDHash,
-		&i.CreatedAt,
-		&i.ExpiresAt,
+		&i.User.ID,
+		&i.User.Username,
+		&i.User.PasswordHash,
+		&i.User.Role,
+		&i.User.AutoApprove,
+		&i.User.CreatedAt,
 		&i.LastSeenAt,
 	)
 	return i, err

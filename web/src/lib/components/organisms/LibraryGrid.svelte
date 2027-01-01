@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { Button, Select, Skeleton, ToggleChip } from '#lib/components/atoms/index.js';
 	import { EmptyState, ErrorMessage, PosterCard, PosterWall, SearchBox, SegmentedControl } from '#lib/components/molecules/index.js';
 	import { posterURL } from '#lib/api/client.js';
@@ -27,7 +28,8 @@
 
 	const movies = createQuery(() => queries.movies());
 	const series = createQuery(() => queries.seriesList());
-	const queue = createQuery(() => queries.queue());
+	const requester = useIsRequester();
+	const queue = createQuery(() => ({ ...queries.queue(), enabled: !requester }));
 
 	const items = $derived.by((): LibraryItem[] => {
 		const downloads = itemDownloads(queue.data ?? []);
@@ -89,7 +91,7 @@
 			<div class="actions">
 				<Button variant="primary" href={browseHref('movies')}>Browse movies</Button>
 				<Button variant="primary" href={browseHref('series')}>Browse shows</Button>
-				<Button href={importHref()}>Import existing files…</Button>
+				{#if !requester}<Button href={importHref()}>Import existing files…</Button>{/if}
 			</div>
 		{/snippet}
 	</EmptyState>
@@ -136,7 +138,7 @@
 				<span role="status">
 					{shown.length} title{shown.length === 1 ? '' : 's'}{#if view.status === 'missing' && missing > 0}, {missing} missing{/if}
 				</span>
-				{#if view.status === 'missing' && missing > 0}
+				{#if !requester && view.status === 'missing' && missing > 0}
 					<Button variant="primary" loading={searching} onclick={getMissing}>{searching ? 'Searching…' : `Get all ${missing}`}</Button>
 				{/if}
 			</div>

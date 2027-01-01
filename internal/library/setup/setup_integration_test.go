@@ -27,7 +27,7 @@ func TestSetupRequiresPasswordAndStartsSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, _ := env.Svc.Auth.ValidateSession(ctx, res.SessionToken); !ok {
+	if u, _ := env.Svc.Auth.ValidateSession(ctx, res.SessionToken); u == nil || u.Username != "admin" {
 		t.Error("setup did not start a session")
 	}
 }

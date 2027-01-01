@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { goto } from '$app/navigation';
 	import { Badge, Button, Icon, IconButton, Text } from '#lib/components/atoms/index.js';
 	import { ConfirmDialog, ErrorMessage, MonitorToggle } from '#lib/components/molecules/index.js';
@@ -9,6 +10,7 @@
 	import { itemDownloads, needsAttention, unmatchedDownloads } from '#lib/domain/downloads.js';
 	import { episodeTotals, seriesItem } from '#lib/domain/library.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
+	import RequestActions from './RequestActions.svelte';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 
 	interface Props {
@@ -19,7 +21,8 @@
 	let { id, ondownload }: Props = $props();
 
 	const series = createQuery(() => queries.series(id));
-	const queue = createQuery(() => queries.queue({ seriesId: id }));
+	const requester = useIsRequester();
+	const queue = createQuery(() => ({ ...queries.queue({ seriesId: id }), enabled: !requester }));
 	const download = $derived(itemDownloads(queue.data ?? []).series.get(id));
 	const downloading = $derived(download?.kind === 'active' ? download.episodes : 0);
 	const toMatch = $derived(unmatchedDownloads(queue.data ?? []).at(0));
@@ -42,6 +45,8 @@
 
 {#if series.isError}
 	<ErrorMessage error={series.error} />
+{:else if series.data && requester}
+	<div class="actions"><RequestActions kind="series" tmdbId={series.data.tmdb_id} /></div>
 {:else if series.data}
 	{@const s = series.data}
 	{@const total = episodeTotals(s)}

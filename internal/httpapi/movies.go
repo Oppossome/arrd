@@ -21,6 +21,9 @@ func (h *handlers) ListMovies(ctx context.Context, _ apigen.ListMoviesRequestObj
 	if err != nil {
 		return nil, err
 	}
+	for i := range out {
+		out[i].FilePath = shownPath(ctx, out[i].FilePath)
+	}
 	return apigen.ListMovies200JSONResponse(mapSlice(out, toAPIMovie)), nil
 }
 
@@ -37,6 +40,7 @@ func (h *handlers) GetMovie(ctx context.Context, req apigen.GetMovieRequestObjec
 	if err != nil {
 		return nil, err
 	}
+	out.FilePath = shownPath(ctx, out.FilePath)
 	return apigen.GetMovie200JSONResponse(toAPIMovie(out)), nil
 }
 

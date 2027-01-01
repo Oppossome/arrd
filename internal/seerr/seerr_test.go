@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"generic-arr-project/internal/library/auth"
 	"generic-arr-project/internal/library/libtest"
 	"generic-arr-project/internal/library/media"
 	"generic-arr-project/internal/store/db"
@@ -168,7 +169,7 @@ func expect(t *testing.T, v any, want any, path ...any) {
 func TestAuthentication(t *testing.T) {
 	a := newTestAPI(t)
 	key := a.env.APIKey
-	login := `{"email":"anyone","password":"` + libtest.TestPassword + `"}`
+	login := `{"email":"admin@arrd.local","password":"` + libtest.TestPassword + `"}`
 
 	for name, headers := range map[string]map[string]string{
 		"no credentials": {}, "wrong key": {"X-Api-Key": "nope"}, "another user": {"X-Api-Key": key, "X-Api-User": "2"},
@@ -184,7 +185,7 @@ func TestAuthentication(t *testing.T) {
 	if resp, _ := a.send("GET", "/auth/me", "", map[string]string{"X-Api-Key": key, "X-Api-User": "1"}); resp.StatusCode != http.StatusOK {
 		t.Errorf("key = %d", resp.StatusCode)
 	}
-	if resp, _ := a.send("POST", "/auth/local", `{"password":"wrong"}`, nil); resp.StatusCode != http.StatusForbidden {
+	if resp, _ := a.send("POST", "/auth/local", `{"email":"admin","password":"wrong"}`, nil); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("wrong password = %d, want 403", resp.StatusCode)
 	}
 
@@ -212,7 +213,7 @@ func TestAuthentication(t *testing.T) {
 
 func TestWebSessionIsNotAccepted(t *testing.T) {
 	a := newTestAPI(t)
-	token, err := a.env.Svc.Auth.Login(context.Background(), libtest.TestPassword, "test")
+	token, _, err := a.env.Svc.Auth.Login(context.Background(), "admin", libtest.TestPassword, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,4 +552,48 @@ func TestRetry(t *testing.T) {
 	id := fmt.Sprint(at(t, a.call("POST", "/request", `{"mediaType":"movie","mediaId":900001}`, http.StatusCreated), "id"))
 	expect(t, a.call("POST", "/request/"+id+"/retry", "", http.StatusOK), id, "id")
 	a.call("POST", "/request/9999/retry", "", http.StatusNotFound)
+}
+
+// signIn returns the headers of a Seerr client signed in as a new requester.
+func (a *testAPI) signIn(name string) map[string]string {
+	a.t.Helper()
+	const password = "a long password"
+	if _, err := a.env.Svc.Auth.CreateUser(context.Background(), auth.NewUser{Username: name, Password: password, Role: auth.RoleRequester}); err != nil {
+		a.t.Fatal(err)
+	}
+	resp, body := a.send("POST", "/auth/local", `{"email":"`+name+`@arrd.local","password":"`+password+`"}`, nil)
+	if resp.StatusCode != http.StatusOK || len(resp.Cookies()) != 1 {
+		a.t.Fatalf("sign in = %d %v", resp.StatusCode, body)
+	}
+	expect(a.t, body, permissionRequest, "permissions")
+	return map[string]string{"Cookie": resp.Cookies()[0].Name + "=" + resp.Cookies()[0].Value}
+}
+
+func TestRequesterWaitsForApproval(t *testing.T) {
+	a := newTestAPI(t)
+	ana := a.signIn("ana")
+
+	resp, created := a.send("POST", "/request", `{"mediaType":"movie","mediaId":900001}`, ana)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("request = %d %v", resp.StatusCode, created)
+	}
+	expect(t, created, requestPending, "status")
+	expect(t, created, mediaPending, "media", "status")
+	expect(t, created, "ana", "requestedBy", "displayName")
+	id := fmt.Sprint(at(t, created, "id"))
+
+	if resp, _ := a.send("POST", "/request/"+id+"/approve", "", ana); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("requester approving = %d, want 403", resp.StatusCode)
+	}
+	expect(t, a.get("/request/count"), 1, "pending")
+	expect(t, a.get("/movie/900001"), mediaPending, "mediaInfo", "status")
+
+	expect(t, a.call("POST", "/request/"+id+"/approve", "", http.StatusOK), requestApproved, "status")
+	expect(t, a.get("/request/count"), 0, "pending")
+	expect(t, a.get("/request"), "ana", "results", 0, "requestedBy", "displayName")
+	if resp, mine := a.send("GET", "/request", "", ana); resp.StatusCode != http.StatusOK {
+		t.Errorf("own requests = %d", resp.StatusCode)
+	} else {
+		expect(t, mine, 1, "pageInfo", "results")
+	}
 }

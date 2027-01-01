@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { DownloadList, MovieActions, MovieFile, ReleaseTable, TitleCast, TitleHero } from '#lib/components/organisms/index.js';
 	import { DetailLayout, SourcesDialog } from '#lib/components/templates/index.js';
 	import type { SourcesRequest } from '#lib/domain/releases.js';
 
+	const requester = useIsRequester();
 	const id = $derived(Number(page.params.id));
 	let sources = $state<SourcesRequest | null>(null);
 </script>
@@ -15,8 +17,10 @@
 				{#snippet actions()}<MovieActions {id} ondownload={(r) => (sources = r)} />{/snippet}
 			</TitleHero>
 		{/snippet}
-		<DownloadList filter={{ movieId: id }} ondownload={(r) => (sources = r)} />
-		<MovieFile {id} />
+		{#if !requester}
+			<DownloadList filter={{ movieId: id }} ondownload={(r) => (sources = r)} />
+			<MovieFile {id} />
+		{/if}
 		<TitleCast kind="movies" libraryId={id} />
 	</DetailLayout>
 {/key}

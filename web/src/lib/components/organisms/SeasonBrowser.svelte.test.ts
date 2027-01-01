@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { download, progress } from '../../../test/fixtures';
-import { mockFetch, renderWithClient } from '../../../test/helpers';
+import { mockFetch, renderWithClient, testClient } from '../../../test/helpers';
 import type { Episode, LookupSeries, SeasonDetails, Series } from '#lib/api/types.js';
 import SeasonBrowser from './SeasonBrowser.svelte';
 
@@ -182,5 +182,22 @@ describe('SeasonBrowser for a library show', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide what I have' }));
 		expect(screen.queryByRole('article', { name: 'S01E01 Pilot' })).toBeNull();
 		expect(screen.getAllByRole('article')).toHaveLength(3);
+	});
+});
+
+describe('SeasonBrowser for a requester', () => {
+	it('shows the episodes without any download controls', async () => {
+		mockFetch({
+			'GET /api/v1/discover/series/800001': () => Response.json(show()),
+			'GET /api/v1/discover/series/800001/seasons/2': () => Response.json(season(2, ['Return']))
+		});
+		const client = testClient();
+		const user = { id: 2, username: 'ana', role: 'requester', auto_approve: false, created_at: '' };
+		client.setQueryData(['session'], { setup_complete: true, authenticated: true, user });
+		renderWithClient(SeasonBrowser, { tmdbId: 800001, ondownload: vi.fn() }, client);
+
+		expect(await screen.findByRole('article', { name: 'S02E01 Return' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Season 2' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /season|Choose|Get|Replace/i })).toBeNull();
 	});
 });

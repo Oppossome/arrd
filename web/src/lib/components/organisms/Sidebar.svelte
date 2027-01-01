@@ -3,19 +3,26 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Icon, type IconName } from '#lib/components/atoms/index.js';
 	import { activeDownloads, needsAttention, unmatchedDownloads } from '#lib/domain/downloads.js';
-	import { DOWNLOADS, HOME, LIBRARY } from '#lib/nav/links.js';
+	import { DOWNLOADS, HOME, LIBRARY, REQUESTS } from '#lib/nav/links.js';
+	import { useIsRequester } from '#lib/api/user.js';
+	import { pendingCount } from '#lib/domain/requests.js';
 	import { queries } from '#lib/api/query.js';
 	import ConnectionStatus from './ConnectionStatus.svelte';
 	import LogoutButton from './LogoutButton.svelte';
 
+	const requester = useIsRequester();
 	const links: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/movies', label: 'Movies', icon: 'film' },
 		{ href: '/shows', label: 'Shows', icon: 'tv' },
 		{ href: LIBRARY, label: 'Library', icon: 'folder' },
-		{ href: DOWNLOADS, label: 'Downloads', icon: 'download' },
-		{ href: '/settings', label: 'Settings', icon: 'settings' }
+		{ href: REQUESTS, label: 'Requests', icon: 'bookmark' },
+		...(requester ? [] : [{ href: DOWNLOADS, label: 'Downloads', icon: 'download' as const }]),
+		{ href: '/settings', label: requester ? 'Account' : 'Settings', icon: 'settings' }
 	];
-	const queue = createQuery(() => queries.queue());
+	const requests = createQuery(() => ({ ...queries.requests(), enabled: !requester }));
+	// Only admins are told what waits; a requester's pages fill the same cache.
+	const waiting = $derived(requester ? 0 : pendingCount(requests.data ?? []));
+	const queue = createQuery(() => ({ ...queries.queue(), enabled: !requester }));
 	const active = $derived(activeDownloads(queue.data ?? []).length);
 	const failed = $derived(needsAttention(queue.data ?? []).length);
 	const unmatched = $derived(unmatchedDownloads(queue.data ?? []).length);
@@ -25,6 +32,11 @@
 			.filter(Boolean)
 			.join(', ')
 	);
+	/** What a link is read out as, where its badge says more than its label. */
+	const spoken = $derived<Record<string, string | undefined>>({
+		[DOWNLOADS]: downloadsLabel,
+		[REQUESTS]: waiting > 0 ? `Requests, ${waiting} pending` : undefined
+	});
 	const current = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 </script>
 
@@ -35,10 +47,13 @@
 			<a
 				href={link.href}
 				aria-current={current(link.href) ? 'page' : undefined}
-				aria-label={link.href === DOWNLOADS ? downloadsLabel : undefined}
+				aria-label={spoken[link.href]}
 			>
 				<Icon name={link.icon} />
 				<span>{link.label}</span>
+				{#if link.href === REQUESTS && waiting > 0}
+					<span class="counts" aria-hidden="true"><span class="count">{waiting}</span></span>
+				{/if}
 				{#if link.href === DOWNLOADS && active + attention > 0}
 					<span class="counts" aria-hidden="true">
 						{#if attention > 0}
@@ -51,7 +66,7 @@
 		{/each}
 	</nav>
 	<div class="footer">
-		<ConnectionStatus />
+		{#if !requester}<ConnectionStatus />{/if}
 		<div class="logout"><LogoutButton quiet /></div>
 	</div>
 </div>
@@ -146,7 +161,9 @@
 			display: none;
 		}
 		nav {
-			grid-template-columns: repeat(5, minmax(0, 1fr));
+			grid-auto-flow: column;
+			grid-auto-columns: minmax(0, 1fr);
+			grid-template-columns: none;
 			gap: 0;
 		}
 		nav a {
@@ -173,6 +190,10 @@
 			padding: 0 5px;
 			line-height: 1.5;
 		}
+		/* Six labels on the narrowest phones. */
+		nav a span {
+			letter-spacing: -0.02em;
+		}
 		/* Room for one badge: what needs attention first, else what's active. */
 		.count > :global(svg),
 		.count.attention + .count {
@@ -186,6 +207,11 @@
 		.count.attention.failed {
 			background: var(--color-danger);
 			color: var(--color-bg);
+		}
+	}
+	@media (max-width: 23rem) {
+		nav a {
+			font-size: 0.625rem;
 		}
 	}
 </style>

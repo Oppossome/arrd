@@ -25,6 +25,14 @@ describe('gateRedirect', () => {
 		expect(gateRedirect(signedIn, at('/'))).toBe('/movies');
 		expect(gateRedirect(signedIn, at('/activity'))).toBeNull();
 	});
+	it('keeps requesters off the admin pages', () => {
+		const user = { id: 2, username: 'ana', role: 'requester' as const, auto_approve: false, created_at: '' };
+		const requester = { ...signedIn, user };
+		expect(gateRedirect(requester, at('/downloads/3/match'))).toBe('/movies');
+		expect(gateRedirect(requester, at('/library/import'))).toBe('/movies');
+		expect(gateRedirect(requester, at('/requests'))).toBeNull();
+		expect(gateRedirect(signedIn, at('/downloads'))).toBeNull();
+	});
 	it('refuses off-site next targets', () => {
 		expect(safeNext('//evil.example')).toBeNull();
 		expect(safeNext('https://evil.example')).toBeNull();

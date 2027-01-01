@@ -204,7 +204,7 @@ func TestOneIndexerPerDefinition(t *testing.T) {
 func TestExposeLAN(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
-	created, err := st.CreateAppSettings(ctx, db.CreateAppSettingsParams{APIKey: "fictional-api-key", PasswordHash: "fictional-hash"})
+	created, err := st.CreateAppSettings(ctx, db.CreateAppSettingsParams{APIKey: "fictional-api-key"})
 	if err != nil {
 		t.Fatal(err)
 	}

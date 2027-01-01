@@ -119,7 +119,7 @@ export const filterQuery = (f?: T.TitleFilter) => ({
 
 export const api = {
 	session: () => body(http().GET('/api/v1/auth/session')),
-	login: (password: string) => done(http().POST('/api/v1/auth/login', { body: { password } })),
+	login: (username: string, password: string) => done(http().POST('/api/v1/auth/login', { body: { username, password } })),
 	logout: () => done(http().POST('/api/v1/auth/logout')),
 	status: () => body(http().GET('/api/v1/status')),
 
@@ -158,6 +158,25 @@ export const api = {
 		show: (tmdbId: number) => body(http().GET('/api/v1/discover/series/{tmdbId}', tmdb(tmdbId))),
 		season: (tmdbId: number, season: number) =>
 			body(http().GET('/api/v1/discover/series/{tmdbId}/seasons/{season}', { params: { path: { tmdbId, season } } }))
+	},
+
+	users: {
+		list: () => body(http().GET('/api/v1/users')),
+		create: (input: T.CreateUserRequest) => body(http().POST('/api/v1/users', { body: input })),
+		update: (userId: number, input: T.UpdateUserRequest) =>
+			body(http().PUT('/api/v1/users/{id}', { ...id(userId), body: input })),
+		remove: (userId: number) => done(http().DELETE('/api/v1/users/{id}', id(userId)))
+	},
+
+	requests: {
+		list: () => body(http().GET('/api/v1/requests')),
+		create: (input: T.CreateRequestInput) => done(http().POST('/api/v1/requests', { body: input })),
+		cancel: (mediaType: T.MediaType, tmdbId: number) =>
+			done(http().DELETE('/api/v1/requests/{mediaType}/{tmdbId}', { params: { path: { mediaType, tmdbId } } })),
+		approve: (mediaType: T.MediaType, tmdbId: number, seasons?: number[]) =>
+			done(http().POST('/api/v1/requests/{mediaType}/{tmdbId}/approve', { params: { path: { mediaType, tmdbId } }, body: { seasons } })),
+		decline: (mediaType: T.MediaType, tmdbId: number) =>
+			done(http().POST('/api/v1/requests/{mediaType}/{tmdbId}/decline', { params: { path: { mediaType, tmdbId } } }))
 	},
 
 	movies: {

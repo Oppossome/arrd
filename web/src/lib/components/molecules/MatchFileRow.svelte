@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button, Select, Text } from '#lib/components/atoms/index.js';
+	import { seasonName } from '#lib/domain/requests.js';
 	import { matchedCodes, pathInDownload, pickOf, type MatchFile, type Pick } from '#lib/domain/matchFiles.js';
 	import { episodeCode, formatBytes } from '#lib/utils/format.js';
 	import type { Episode } from '#lib/api/types.js';
@@ -22,7 +23,7 @@
 	const groups = $derived.by(() => {
 		const seasons = Map.groupBy(episodes, (e) => e.season);
 		return [...seasons].map(([season, eps]) => ({
-			label: season === 0 ? 'Specials' : `Season ${season}`,
+			label: seasonName(season),
 			options: eps.map((e) => ({
 				value: e.id,
 				// A file with several episodes is listed under its first.

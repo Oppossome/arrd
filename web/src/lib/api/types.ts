@@ -14,6 +14,12 @@ export type MonitorMode = Schemas['MonitorMode'];
 
 export type ApiErrorBody = Schemas['Error'];
 export type Session = Schemas['Session'];
+export type User = Schemas['User'];
+export type Role = Schemas['Role'];
+export type CreateUserRequest = Schemas['CreateUserRequest'];
+export type UpdateUserRequest = Schemas['UpdateUserRequest'];
+export type TitleRequest = Schemas['TitleRequest'];
+export type CreateRequestInput = Schemas['CreateRequestInput'];
 export type RuntimeStatus = Schemas['RuntimeStatus'];
 
 export type Movie = Schemas['Movie'];

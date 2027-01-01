@@ -1,4 +1,4 @@
-// Package auth handles the admin password, login sessions, the API key and
+// Package auth handles user accounts, login sessions, the API key and
 // whether onboarding has finished.
 package auth
 

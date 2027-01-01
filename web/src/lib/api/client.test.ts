@@ -30,13 +30,13 @@ describe('api client', () => {
 	it('sends JSON with same-origin credentials and handles 204', async () => {
 		const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
 		vi.stubGlobal('fetch', fetchMock);
-		await expect(api.login('pw')).resolves.toBeUndefined();
+		await expect(api.login('ana', 'pw')).resolves.toBeUndefined();
 		const req = sent(fetchMock);
 		expect(pathOf(req)).toBe('/api/v1/auth/login');
 		expect(req.method).toBe('POST');
 		expect(req.credentials).toBe('same-origin');
 		expect(req.headers.get('Content-Type')).toBe('application/json');
-		expect(await req.text()).toBe(JSON.stringify({ password: 'pw' }));
+		expect(await req.text()).toBe(JSON.stringify({ username: 'ana', password: 'pw' }));
 	});
 	it('throws ApiError for error responses', async () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'movie not found' }, { status: 404 })));

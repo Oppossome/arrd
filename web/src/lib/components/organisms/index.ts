@@ -41,3 +41,7 @@ export { default as TitleCast } from './TitleCast.svelte';
 export { default as TitleHero } from './TitleHero.svelte';
 export { default as ToastHost } from './ToastHost.svelte';
 export { default as VPNPanel } from './VPNPanel.svelte';
+export { default as PasswordSettings } from './PasswordSettings.svelte';
+export { default as RequestActions } from './RequestActions.svelte';
+export { default as RequestList } from './RequestList.svelte';
+export { default as UsersPanel } from './UsersPanel.svelte';

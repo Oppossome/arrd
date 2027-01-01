@@ -219,3 +219,21 @@ VALUES (1, 'aaaa', 'Harbor Watch', 'WEBDL-1080p', 'magnet:?a', '/i', '/c', 'impo
 		t.Errorf("query plan = %q, %v", plan, err)
 	}
 }
+
+// TestUpgradeFromVersion6 checks that the admin password from before
+// accounts becomes the user "admin", who stays signed in.
+func TestUpgradeFromVersion6(t *testing.T) {
+	ctx := context.Background()
+	st, _ := upgradeFrom(t, 6, `
+INSERT INTO app_settings (id, api_key, password_hash) VALUES (1, 'fictional-api-key', 'fictional-hash');
+INSERT INTO sessions (id_hash, expires_at) VALUES ('abc', '2999-01-01T00:00:00Z');`)
+
+	user, err := st.GetUserByUsername(ctx, "admin")
+	if err != nil || user.ID != 1 || user.Role != "admin" || user.PasswordHash != "fictional-hash" {
+		t.Errorf("admin = %+v, %v", user, err)
+	}
+	session, err := st.GetValidSession(ctx, db.GetValidSessionParams{IDHash: "abc", Now: "2027-01-01T00:00:00Z"})
+	if err != nil || session.User.ID != 1 {
+		t.Errorf("session = %+v, %v", session, err)
+	}
+}

@@ -1,7 +1,8 @@
-import { HOME } from './links';
+import { DOWNLOADS, HOME, importHref } from './links';
 import type { Session } from '../api/types';
 
 const PUBLIC_WHEN_SIGNED_OUT = ['/login'];
+const ADMIN_ONLY = [DOWNLOADS, importHref()];
 
 export { HOME };
 
@@ -27,6 +28,7 @@ export function gateRedirect(session: Session, url: URL): string | null {
 		return safeNext(url.searchParams.get('next')) ?? HOME;
 	}
 	if (path === '/') return HOME;
+	if (session.user?.role === 'requester' && ADMIN_ONLY.some((p) => path === p || path.startsWith(p + '/'))) return HOME;
 	return null;
 }
 

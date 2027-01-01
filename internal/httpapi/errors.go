@@ -32,7 +32,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // writeErr maps service errors to HTTP statuses. Unexpected errors are
-// logged and reported as 500 with their message (single-user admin API).
+// logged and reported as 500 with their message (only admins get far enough to see one that matters).
 func (h *handlers) writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *apperr.ValidationError
 	var ce *apperr.ConflictError
@@ -46,7 +46,7 @@ func (h *handlers) writeErr(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(rl.RetryAfter.Seconds()))))
 		writeJSON(w, http.StatusTooManyRequests, errorBody{Error: rl.Error()})
 	case errors.Is(err, apperr.ErrInvalidCredentials):
-		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "wrong password"})
+		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "wrong username or password"})
 	case errors.Is(err, apperr.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	case errors.Is(err, errSetupRequired):
