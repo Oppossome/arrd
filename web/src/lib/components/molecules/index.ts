@@ -35,3 +35,4 @@ export { default as SettingFieldInput } from './SettingFieldInput.svelte';
 export { default as SettingsForm } from './SettingsForm.svelte';
 export { default as Toast } from './Toast.svelte';
 export { default as UnmatchedDownload } from './UnmatchedDownload.svelte';
+export { default as RequestRow } from './RequestRow.svelte';

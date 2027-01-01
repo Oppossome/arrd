@@ -7,8 +7,11 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 
+	"generic-arr-project/internal/library/auth"
 	"generic-arr-project/internal/library/media"
+	"generic-arr-project/internal/library/requests"
 	"generic-arr-project/internal/library/settings"
 )
 
@@ -17,20 +20,14 @@ func (h *handlers) routeRequests(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/request", h.serve(h.createRequest))
 	mux.HandleFunc("GET /api/v1/request/count", h.serve(h.countRequests))
 	mux.HandleFunc("GET /api/v1/request/{id}", h.serve(h.getRequest))
-	mux.HandleFunc("PUT /api/v1/request/{id}", h.serve(func(r *http.Request) (response, error) {
-		if _, err := h.requestByID(r); err != nil {
-			return response{}, err
-		}
-		return response{}, fail(http.StatusConflict, "Only pending requests can be modified.")
-	}))
+	mux.HandleFunc("PUT /api/v1/request/{id}", h.adminOnly(h.updateRequest))
 	mux.HandleFunc("DELETE /api/v1/request/{id}", h.serve(h.deleteRequest))
-	// Every request is already approved.
-	mux.HandleFunc("POST /api/v1/request/{id}/approve", h.serve(h.getRequest))
-	mux.HandleFunc("POST /api/v1/request/{id}/decline", h.serve(h.declineRequest))
-	mux.HandleFunc("POST /api/v1/request/{id}/retry", h.serve(h.retryRequest))
+	mux.HandleFunc("POST /api/v1/request/{id}/approve", h.adminOnly(h.approveRequest))
+	mux.HandleFunc("POST /api/v1/request/{id}/decline", h.adminOnly(h.declineRequest))
+	mux.HandleFunc("POST /api/v1/request/{id}/retry", h.adminOnly(h.retryRequest))
 
 	mux.HandleFunc("GET /api/v1/media", h.serve(h.listMedia))
-	mux.HandleFunc("DELETE /api/v1/media/{id}", h.serve(h.deleteMedia))
+	mux.HandleFunc("DELETE /api/v1/media/{id}", h.adminOnly(h.deleteMedia))
 
 	mux.HandleFunc("GET /api/v1/issue", h.serve(func(r *http.Request) (response, error) {
 		p, err := paginate(r, []any{}, 10)
@@ -41,39 +38,54 @@ func (h *handlers) routeRequests(mux *http.ServeMux) {
 	}))
 }
 
-// matchesFilter reports whether t is listed under one of Seerr's request
-// filters. arrd has no pending, failed or deleted requests.
-func matchesFilter(t title, filter string) bool {
+// matchesFilter reports whether q is listed under one of Seerr's request
+// filters. arrd has no failed or deleted requests.
+func matchesFilter(q request, filter string) bool {
 	switch filter {
 	case "", "all":
 		return true
+	case "pending":
+		return q.status == requestPending
 	case "approved":
-		return t.requestStatus() == requestApproved
+		return q.status == requestApproved
 	case "processing", "unavailable":
-		return t.requestStatus() == requestApproved && t.status != mediaAvailable
+		return q.status == requestApproved && q.title.status != mediaAvailable
 	case "completed":
-		return t.requestStatus() == requestCompleted
+		return q.status == requestCompleted
 	case "available":
-		return t.requestStatus() == requestCompleted && t.status == mediaAvailable
+		return q.status == requestCompleted && q.title.status == mediaAvailable
 	}
 	return false
 }
 
 func (h *handlers) listRequests(r *http.Request) (response, error) {
+	by := r.URL.Query().Get("requestedBy")
+	if by == "" {
+		return h.requestsBy(r, 0)
+	}
+	id, err := strconv.ParseInt(by, 10, 64)
+	if err != nil || id <= 0 {
+		return response{}, fail(http.StatusBadRequest, "requestedBy must be a user id")
+	}
+	return h.requestsBy(r, id)
+}
+
+// requestsBy lists the requests that count for a user; 0 for everyone's.
+func (h *handlers) requestsBy(r *http.Request, by int64) (response, error) {
 	c, err := h.loadCatalog(r.Context())
 	if err != nil {
 		return response{}, err
 	}
 	q := r.URL.Query()
-	kind, by := q.Get("mediaType"), q.Get("requestedBy")
-	matching := []title{}
-	for _, t := range c.requests() {
-		if !matchesFilter(t, q.Get("filter")) ||
-			(kind != "" && kind != "all" && kind != t.key.kind) ||
-			(by != "" && by != adminIDText) {
+	kind := q.Get("mediaType")
+	matching := []request{}
+	for _, req := range c.requests {
+		if !matchesFilter(req, q.Get("filter")) ||
+			(kind != "" && kind != "all" && kind != req.title.key.kind) ||
+			(by != 0 && !slices.Contains(req.requesters, by)) {
 			continue
 		}
-		matching = append(matching, t)
+		matching = append(matching, req)
 	}
 	if q.Get("sortDirection") == "asc" {
 		slices.Reverse(matching)
@@ -82,7 +94,7 @@ func (h *handlers) listRequests(r *http.Request) (response, error) {
 	if err != nil {
 		return response{}, err
 	}
-	return ok(convertPage(p, func(t title) requestJSON { return t.requestJSON(t.mediaJSON()) }))
+	return ok(convertPage(p, func(req request) requestJSON { return c.requestJSON(req, req.title.mediaJSON()) }))
 }
 
 func (h *handlers) countRequests(r *http.Request) (response, error) {
@@ -94,17 +106,22 @@ func (h *handlers) countRequests(r *http.Request) (response, error) {
 		"total": 0, "movie": 0, "tv": 0, "pending": 0, "approved": 0, "declined": 0,
 		"processing": 0, "available": 0, "completed": 0,
 	}
-	for _, t := range c.requests() {
+	for _, req := range c.requests {
 		n["total"]++
-		n[t.key.kind]++
-		if t.requestStatus() == requestCompleted {
+		n[req.title.key.kind]++
+		switch req.status {
+		case requestCompleted:
 			// Overseerr's clients read "available", Seerr's "completed".
 			n["completed"]++
 			n["available"]++
-			continue
+		case requestPending:
+			n["pending"]++
+		case requestDeclined:
+			n["declined"]++
+		default:
+			n["approved"]++
+			n["processing"]++
 		}
-		n["approved"]++
-		n["processing"]++
 	}
 	return ok(n)
 }
@@ -130,7 +147,7 @@ func (h *handlers) createRequest(r *http.Request) (response, error) {
 		Seasons    seasonList `json:"seasons"`
 		Is4K       bool       `json:"is4k"`
 		RootFolder string     `json:"rootFolder"`
-		UserID     *int       `json:"userId"`
+		UserID     *int64     `json:"userId"`
 	}
 	if err := decodeBody(r, &body); err != nil {
 		return response{}, err
@@ -142,40 +159,61 @@ func (h *handlers) createRequest(r *http.Request) (response, error) {
 		return response{}, fail(http.StatusBadRequest, "mediaId is required")
 	case body.Is4K:
 		return response{}, fail(http.StatusForbidden, "arrd has no separate 4K library.")
-	case body.UserID != nil && *body.UserID != adminID:
-		return response{}, fail(http.StatusNotFound, "User not found.")
 	}
 
 	ctx := r.Context()
-	folder, err := h.rootFolderID(ctx, settings.MediaType(body.MediaType), body.RootFolder)
+	user, err := h.requestingUser(ctx, body.UserID)
 	if err != nil {
 		return response{}, err
 	}
-	if body.MediaType == typeMovie {
-		if _, err := h.svc.Media.RequestMovie(ctx, body.MediaID, folder); err != nil {
+	// Only an admin chooses folders.
+	var folder *int64
+	if currentUser(ctx).IsAdmin() {
+		if folder, err = h.rootFolderID(ctx, settings.MediaType(body.MediaType), body.RootFolder); err != nil {
 			return response{}, err
 		}
-	} else {
-		_, err := h.svc.Media.RequestSeries(ctx, media.RequestSeriesInput{
-			TMDBID: body.MediaID, RootFolderID: folder, Seasons: body.Seasons.numbers, AllSeasons: body.Seasons.all,
-		})
-		if errors.Is(err, media.ErrNothingToRequest) {
-			return response{}, fail(http.StatusAccepted, "No seasons available to request")
-		}
-		if err != nil {
-			return response{}, err
-		}
+	}
+	ref := requests.Ref{MediaType: body.MediaType, TMDBID: body.MediaID}
+	err = h.svc.Requests.Submit(ctx, user, requests.Input{
+		Ref: ref, RootFolderID: folder, Seasons: body.Seasons.numbers, AllSeasons: body.Seasons.all,
+	})
+	if errors.Is(err, media.ErrNothingToRequest) {
+		return response{}, fail(http.StatusAccepted, "No seasons available to request")
+	}
+	if err != nil {
+		return response{}, err
 	}
 
-	c, err := h.loadCatalog(ctx)
+	c, err := h.catalogFor(ctx, user)
 	if err != nil {
 		return response{}, err
 	}
-	t := c.byKey[titleKey{body.MediaType, body.MediaID}]
-	if t == nil {
+	// A request that waits comes before the library's, which may also count
+	// for this user.
+	var created *request
+	for _, req := range c.requests {
+		if req.title.key == keyOf(ref) && slices.Contains(req.requesters, user.ID) && req.status != requestDeclined &&
+			(created == nil || req.status == requestPending) {
+			created = &req
+		}
+	}
+	if created == nil {
 		return response{}, fail(http.StatusNotFound, "The title was removed while it was being requested.")
 	}
-	return response{status: http.StatusCreated, body: t.requestJSON(t.mediaJSON())}, nil
+	return response{status: http.StatusCreated, body: c.requestJSON(*created, created.title.mediaJSON())}, nil
+}
+
+// requestingUser is whom a request is for: the caller, or for an admin
+// whoever they name.
+func (h *handlers) requestingUser(ctx context.Context, id *int64) (auth.User, error) {
+	viewer := currentUser(ctx)
+	if id == nil || *id == viewer.ID {
+		return viewer, nil
+	}
+	if !viewer.IsAdmin() {
+		return auth.User{}, fail(http.StatusForbidden, forbiddenMessage)
+	}
+	return h.userByID(ctx, *id)
 }
 
 // rootFolderID finds the root folder a client picked by its path; nil if it
@@ -196,8 +234,22 @@ func (h *handlers) rootFolderID(ctx context.Context, mt settings.MediaType, path
 	return nil, fail(http.StatusBadRequest, "rootFolder %q is not one of arrd's folders", path)
 }
 
-func (h *handlers) requestByID(r *http.Request) (title, error) {
-	return h.titleByID(r, "Request not found.", func(t title) bool { return t.requested })
+// requestByID finds one of the requests the caller may see.
+func (h *handlers) requestByID(r *http.Request) (*catalog, request, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return nil, request{}, err
+	}
+	c, err := h.loadCatalog(r.Context())
+	if err != nil {
+		return nil, request{}, err
+	}
+	for _, req := range c.requests {
+		if req.id == id {
+			return c, req, nil
+		}
+	}
+	return nil, request{}, fail(http.StatusNotFound, "Request not found.")
 }
 
 func (h *handlers) titleByID(r *http.Request, notFound string, known func(title) bool) (title, error) {
@@ -217,12 +269,45 @@ func (h *handlers) titleByID(r *http.Request, notFound string, known func(title)
 	return title{}, fail(http.StatusNotFound, "%s", notFound)
 }
 
+func answer(c *catalog, req request) (response, error) {
+	return ok(c.requestJSON(req, req.title.mediaJSON()))
+}
+
 func (h *handlers) getRequest(r *http.Request) (response, error) {
-	t, err := h.requestByID(r)
+	c, req, err := h.requestByID(r)
 	if err != nil {
 		return response{}, err
 	}
-	return ok(t.requestJSON(t.mediaJSON()))
+	return answer(c, req)
+}
+
+func (h *handlers) updateRequest(r *http.Request) (response, error) {
+	_, req, err := h.requestByID(r)
+	if err != nil {
+		return response{}, err
+	}
+	if req.status == requestPending {
+		return response{}, fail(http.StatusConflict, "arrd cannot edit requests; approve seasons in its web UI.")
+	}
+	return response{}, fail(http.StatusConflict, "Only pending requests can be modified.")
+}
+
+func refOf(t *title) requests.Ref { return requests.Ref{MediaType: t.key.kind, TMDBID: t.key.tmdbID} }
+
+// approveRequest approves everything pending for the request's title. An
+// approved request stays as it is.
+func (h *handlers) approveRequest(r *http.Request) (response, error) {
+	c, req, err := h.requestByID(r)
+	if err != nil {
+		return response{}, err
+	}
+	if req.status == requestPending {
+		if err := h.svc.Requests.Approve(r.Context(), refOf(req.title), nil); err != nil {
+			return response{}, err
+		}
+		req.setStatus(requestApproved)
+	}
+	return answer(c, req)
 }
 
 // unmonitor stops arrd from looking for t.
@@ -237,38 +322,61 @@ func (h *handlers) unmonitor(ctx context.Context, t title) error {
 	return err
 }
 
+// deleteRequest withdraws a pending request, or for an admin stops looking
+// for an approved one's title. Requesters cannot take back what is approved.
 func (h *handlers) deleteRequest(r *http.Request) (response, error) {
-	t, err := h.requestByID(r)
+	_, req, err := h.requestByID(r)
 	if err != nil {
 		return response{}, err
 	}
-	return response{status: http.StatusNoContent}, h.unmonitor(r.Context(), t)
+	deleted := response{status: http.StatusNoContent}
+	switch {
+	case req.status == requestPending:
+		return deleted, h.svc.Requests.Cancel(r.Context(), req.by.id, refOf(req.title))
+	case !currentUser(r.Context()).IsAdmin():
+		return response{}, fail(http.StatusForbidden, forbiddenMessage)
+	case req.status == requestDeclined:
+		return response{}, fail(http.StatusConflict, "A declined request cannot be removed.")
+	}
+	return deleted, h.unmonitor(r.Context(), *req.title)
 }
 
 func (h *handlers) declineRequest(r *http.Request) (response, error) {
-	t, err := h.requestByID(r)
+	c, req, err := h.requestByID(r)
 	if err != nil {
 		return response{}, err
 	}
-	if err := h.unmonitor(r.Context(), t); err != nil {
+	switch req.status {
+	case requestPending:
+		err = h.svc.Requests.Decline(r.Context(), refOf(req.title))
+	case requestDeclined:
+	default:
+		err = h.unmonitor(r.Context(), *req.title)
+	}
+	if err != nil {
 		return response{}, err
 	}
-	out := t.requestJSON(t.mediaJSON())
-	out.Status = requestDeclined
-	return ok(out)
+	req.setStatus(requestDeclined)
+	return answer(c, req)
 }
 
 func (h *handlers) retryRequest(r *http.Request) (response, error) {
-	t, err := h.requestByID(r)
+	c, req, err := h.requestByID(r)
 	if err != nil {
 		return response{}, err
 	}
-	if t.key.kind == typeTV {
+	t := req.title
+	switch {
+	case req.status != requestApproved && req.status != requestCompleted:
+		return response{}, fail(http.StatusConflict, "Only approved requests can be retried.")
+	case t.key.kind == typeTV:
 		h.svc.Media.RetrySeries(r.Context(), t.libraryID)
-	} else if err := h.svc.Media.RetryMovie(r.Context(), t.libraryID); err != nil {
-		return response{}, err
+	default:
+		if err := h.svc.Media.RetryMovie(r.Context(), t.libraryID); err != nil {
+			return response{}, err
+		}
 	}
-	return ok(t.requestJSON(t.mediaJSON()))
+	return answer(c, req)
 }
 
 func (h *handlers) listMedia(r *http.Request) (response, error) {
@@ -302,7 +410,7 @@ func matchesMediaFilter(t title, filter string) bool {
 	case "processing":
 		return t.status == mediaProcessing
 	case "pending":
-		return false
+		return t.status == mediaPending
 	}
 	return true
 }
@@ -313,6 +421,9 @@ func (h *handlers) deleteMedia(r *http.Request) (response, error) {
 	t, err := h.titleByID(r, "Media not found.", title.known)
 	if err != nil {
 		return response{}, err
+	}
+	if t.libraryID == 0 {
+		return response{status: http.StatusNoContent}, h.svc.Requests.Decline(r.Context(), refOf(&t))
 	}
 	return response{status: http.StatusNoContent}, h.unmonitor(r.Context(), t)
 }

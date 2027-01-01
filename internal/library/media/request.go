@@ -74,7 +74,8 @@ type RequestSeriesInput struct {
 	AllSeasons bool
 }
 
-func (in RequestSeriesInput) wants(season int) bool {
+// Wants reports whether in asks for a season.
+func (in RequestSeriesInput) Wants(season int) bool {
 	if in.AllSeasons {
 		return season != 0
 	}
@@ -128,7 +129,7 @@ func (s *Service) checkSeriesHasSeasons(ctx context.Context, in RequestSeriesInp
 		return err
 	}
 	for _, season := range meta.Seasons {
-		if in.wants(season.Number) {
+		if in.Wants(season.Number) {
 			return nil
 		}
 	}
@@ -143,7 +144,7 @@ func monitorRequested(ctx context.Context, q *db.Queries, sr Series, in RequestS
 	found := false
 	for _, st := range sr.Seasons {
 		switch {
-		case in.wants(st.Number) && !sr.Requested(st) && !st.AllDownloaded():
+		case in.Wants(st.Number) && !sr.Requested(st) && !st.AllDownloaded():
 			monitor[st.Number], found = true, true
 		case !sr.Monitored && st.Monitored > 0:
 			monitor[st.Number] = false

@@ -32,7 +32,8 @@ const (
 	LoginMaxFailures = 5
 	LoginWindow      = 15 * time.Minute
 
-	timeLayout = "2006-01-02T15:04:05Z"
+	// TimeLayout is how times are stored.
+	TimeLayout = "2006-01-02T15:04:05Z"
 )
 
 // argon2id parameters (OWASP's minimum recommendation is m=19MiB, t=2).
@@ -156,72 +157,85 @@ func (l *loginLimiter) prune(key string, now time.Time) []time.Time {
 	return kept
 }
 
-// Login checks the admin password and returns a new session token.
+// Login checks a user's password and returns a new session token.
 // clientKey (normally the client IP) is used for rate limiting.
-func (s *Service) Login(ctx context.Context, password, clientKey string) (string, error) {
+func (s *Service) Login(ctx context.Context, username, password, clientKey string) (string, User, error) {
 	now := s.now()
 	if err := s.logins.check(clientKey, now); err != nil {
-		return "", err
+		return "", User{}, err
 	}
-	app, err := s.store.GetAppSettings(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", errors.New("setup is not complete")
+	user, err := s.store.GetUserByUsername(ctx, username)
+	unknown := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !unknown {
+		return "", User{}, fmt.Errorf("load user: %w", err)
 	}
+	if unknown {
+		// Take as long as for a wrong password, so names can't be guessed.
+		user.PasswordHash = unknownUserHash()
+	}
+	ok, err := checkPassword(password, user.PasswordHash)
 	if err != nil {
-		return "", fmt.Errorf("load settings: %w", err)
+		return "", User{}, err
 	}
-	ok, err := checkPassword(password, app.PasswordHash)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
+	if !ok || unknown {
 		s.logins.fail(clientKey, now)
 		s.log.Warn().Str("client", clientKey).Msg("failed login")
-		return "", apperr.ErrInvalidCredentials
+		return "", User{}, apperr.ErrInvalidCredentials
 	}
 	s.logins.reset(clientKey)
-	return s.CreateSession(ctx, s.store.Queries)
+	token, err := s.CreateSession(ctx, s.store.Queries, user.ID)
+	if err != nil {
+		return "", User{}, err
+	}
+	return token, userFromRow(user), nil
 }
 
-// CreateSession starts a session in q (e.g. a setup transaction) and
-// returns its token.
-func (s *Service) CreateSession(ctx context.Context, q *db.Queries) (string, error) {
+var unknownUserHash = sync.OnceValue(func() string {
+	// Hashing only fails without randomness, and then sessions fail too.
+	hash, _ := HashPassword("no such user")
+	return hash
+})
+
+// CreateSession starts a session for a user in q (e.g. a setup transaction)
+// and returns its token.
+func (s *Service) CreateSession(ctx context.Context, q *db.Queries, userID int64) (string, error) {
 	token, idHash, err := newSessionToken()
 	if err != nil {
 		return "", err
 	}
 	now := s.now().UTC()
 	if err := q.CreateSession(ctx, db.CreateSessionParams{
-		IDHash: idHash, Now: now.Format(timeLayout), ExpiresAt: now.Add(SessionTTL).Format(timeLayout),
+		IDHash: idHash, UserID: userID, Now: now.Format(TimeLayout), ExpiresAt: now.Add(SessionTTL).Format(TimeLayout),
 	}); err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
 	return token, nil
 }
 
-// ValidateSession reports whether token is a live session, extending it
-// (sliding expiry) at most once a minute.
-func (s *Service) ValidateSession(ctx context.Context, token string) (bool, error) {
+// ValidateSession returns the user token is signed in as, nil if it is not a
+// live session. It extends the session (sliding expiry) at most once a minute.
+func (s *Service) ValidateSession(ctx context.Context, token string) (*User, error) {
 	if token == "" {
-		return false, nil
+		return nil, nil
 	}
 	now := s.now().UTC()
 	idHash := hashToken(token)
-	sess, err := s.store.GetValidSession(ctx, db.GetValidSessionParams{IDHash: idHash, Now: now.Format(timeLayout)})
+	sess, err := s.store.GetValidSession(ctx, db.GetValidSessionParams{IDHash: idHash, Now: now.Format(TimeLayout)})
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("load session: %w", err)
+		return nil, fmt.Errorf("load session: %w", err)
 	}
-	if last, err := time.Parse(timeLayout, sess.LastSeenAt); err != nil || now.Sub(last) >= sessionTouchEvery {
+	if last, err := time.Parse(TimeLayout, sess.LastSeenAt); err != nil || now.Sub(last) >= sessionTouchEvery {
 		if err := s.store.TouchSession(ctx, db.TouchSessionParams{
-			IDHash: idHash, Now: now.Format(timeLayout), ExpiresAt: now.Add(SessionTTL).Format(timeLayout),
+			IDHash: idHash, Now: now.Format(TimeLayout), ExpiresAt: now.Add(SessionTTL).Format(TimeLayout),
 		}); err != nil {
 			s.log.Warn().Err(err).Msg("extend session")
 		}
 	}
-	return true, nil
+	user := userFromRow(sess.User)
+	return &user, nil
 }
 
 // Logout ends a session.
@@ -232,14 +246,14 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.store.DeleteSession(ctx, hashToken(token))
 }
 
-// ChangePassword replaces the admin password after checking the current
-// one, and ends every other session.
-func (s *Service) ChangePassword(ctx context.Context, current, next, keepSession string) error {
-	app, err := s.store.GetAppSettings(ctx)
+// ChangePassword replaces a user's own password after checking the current
+// one, and ends their other sessions.
+func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next, keepSession string) error {
+	user, err := s.store.GetUser(ctx, userID)
 	if err != nil {
-		return fmt.Errorf("load settings: %w", err)
+		return apperr.NotFound(err, "user", userID)
 	}
-	ok, err := checkPassword(current, app.PasswordHash)
+	ok, err := checkPassword(current, user.PasswordHash)
 	if err != nil {
 		return err
 	}
@@ -254,19 +268,12 @@ func (s *Service) ChangePassword(ctx context.Context, current, next, keepSession
 		return err
 	}
 	return s.store.WithTx(ctx, func(q *db.Queries) error {
-		if err := q.SetPasswordHash(ctx, hash); err != nil {
-			return err
-		}
-		keep := ""
-		if keepSession != "" {
-			keep = hashToken(keepSession)
-		}
-		return q.DeleteOtherSessions(ctx, keep)
+		return setPassword(ctx, q, userID, hash, keepSession)
 	})
 }
 
 // PurgeExpiredSessions deletes expired sessions.
 func (s *Service) PurgeExpiredSessions(ctx context.Context) error {
-	_, err := s.store.DeleteExpiredSessions(ctx, s.now().UTC().Format(timeLayout))
+	_, err := s.store.DeleteExpiredSessions(ctx, s.now().UTC().Format(TimeLayout))
 	return err
 }

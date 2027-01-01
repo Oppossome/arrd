@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useIsRequester } from '#lib/api/user.js';
 	import { Badge, Button, Heading, ProgressBar, Spinner, Text, ToggleChip } from '#lib/components/atoms/index.js';
 	import { EmptyState, EpisodeCard, ErrorMessage, MonitorToggle, SeasonPicker } from '#lib/components/molecules/index.js';
 	import { stillURL } from '#lib/api/client.js';
 	import { episodeCode, formatBytes, formatDate } from '#lib/utils/format.js';
+	import { compareSeasons, seasonName } from '#lib/domain/requests.js';
 	import { DOWNLOADS, matchHref } from '#lib/nav/links.js';
 	import { activeDownloads, activityTone, downloadPercent, activity, unmatchedDownloads } from '#lib/domain/downloads.js';
 	import { queries, useMutation } from '#lib/api/query.js';
@@ -35,9 +37,10 @@
 		...queries.episodes(librarySeriesId ?? 0),
 		enabled: librarySeriesId !== undefined
 	}));
+	const requester = useIsRequester();
 	const queue = createQuery(() => ({
 		...queries.queue({ seriesId: librarySeriesId }),
-		enabled: librarySeriesId !== undefined
+		enabled: librarySeriesId !== undefined && !requester
 	}));
 	const byEpisode = (downloads: Download[]) =>
 		new Map(downloads.flatMap((d) => (d.episodes ?? []).map((e): [string, Download] => [e, d])));
@@ -67,7 +70,7 @@
 			: (series.data?.seasons ?? []).map((s) => ({ number: s.season, episodes: s.episodes }));
 		return list
 			.filter((s) => s.episodes > 0)
-			.toSorted((a, b) => (a.number === 0 ? 1 : b.number === 0 ? -1 : a.number - b.number));
+			.toSorted((a, b) => compareSeasons(a.number, b.number));
 	});
 
 	let picked = $state<number | undefined>();
@@ -78,7 +81,6 @@
 			: (seasons.findLast((s) => s.number !== 0) ?? seasons[0])?.number
 	);
 	const current = $derived(seasons.find((s) => s.number === season));
-	const seasonLabel = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`);
 
 	const details = createQuery(() => ({
 		...queries.discoverSeason(resolvedTMDBId ?? 0, season ?? 0),
@@ -124,7 +126,7 @@
 
 	// Targets are by TMDB id: a show in the library is searched as such.
 	function downloadSeason(n: number) {
-		ondownload({ title: `${title} · ${seasonLabel(n)}`, target: { kind: 'season', tmdb_id: resolvedTMDBId!, season: n } });
+		ondownload({ title: `${title} · ${seasonName(n)}`, target: { kind: 'season', tmdb_id: resolvedTMDBId!, season: n } });
 	}
 	function downloadEpisode(n: number, row: Row) {
 		const name = row.meta?.title || row.library?.title;
@@ -174,15 +176,15 @@
 		<SeasonPicker
 			seasons={seasons.map((s) => {
 				const status = series.data?.seasons.find((x) => x.season === s.number);
-				return { number: s.number, label: seasonLabel(s.number), have: status?.downloaded, aired: status?.aired };
+				return { number: s.number, label: seasonName(s.number), have: status?.downloaded, aired: status?.aired };
 			})}
 			active={season}
 			onselect={(n) => (picked = n)}
 		/>
 
 		<div class="season-head">
-			<Heading level={2}>{current.name || seasonLabel(season)}</Heading>
-			{#if librarySeriesId !== undefined && seasonStatus}
+			<Heading level={2}>{current.name || seasonName(season)}</Heading>
+			{#if !requester && librarySeriesId !== undefined && seasonStatus}
 				<MonitorToggle
 					monitored={seasonStatus.monitored > 0}
 					what={season === 0 ? 'specials' : `season ${season}`}
@@ -195,14 +197,16 @@
 			{#if seasonStatus && seasonStatus.downloaded > 0 && !seasonStatus.complete}
 				<ToggleChip pressed={onlyMissing} onclick={() => (onlyMissing = !onlyMissing)}>Hide what I have</ToggleChip>
 			{/if}
-			<div class="season-actions">
-				{#if librarySeriesId !== undefined && missing > 0}
-					<Button loading={searching === `s${season}`} onclick={() => autoSearchSeason(season)}>Get {missing} missing</Button>
-				{/if}
-				<Button onclick={() => downloadSeason(season)}>
-					{seasonStatus?.complete && seasonStatus.downloaded > 0 ? 'Replace season…' : 'Choose season pack…'}
-				</Button>
-			</div>
+			{#if !requester}
+				<div class="season-actions">
+					{#if librarySeriesId !== undefined && missing > 0}
+						<Button loading={searching === `s${season}`} onclick={() => autoSearchSeason(season)}>Get {missing} missing</Button>
+					{/if}
+					<Button onclick={() => downloadSeason(season)}>
+						{seasonStatus?.complete && seasonStatus.downloaded > 0 ? 'Replace season…' : 'Choose season pack…'}
+					</Button>
+				</div>
+			{/if}
 		</div>
 		{#if details.data?.overview}<Text size="sm" tone="muted">{details.data.overview}</Text>{/if}
 		{#if details.isError}<ErrorMessage error={details.error} />{/if}
@@ -233,29 +237,31 @@
 							{@const code = episodeCode(season, row.number)}
 							{@const d = running.get(code)}
 							{@const waiting = toMatch(row)}
-							{#if librarySeriesId !== undefined && lib}
-								<MonitorToggle
-									monitored={lib.monitored}
-									what={code}
-									onchange={(v) => setEpisodeMonitored.mutate({ seriesId: librarySeriesId, episodeId: lib.id, monitored: v })}
-								/>
-							{/if}
-							{#if d}
-								<a class="under-way" href={DOWNLOADS} aria-label="{code}: {activity(d)}. View download">
-									<span>{d.status === 'completed' || d.paused ? activity(d) : `Downloading, ${Math.floor(downloadPercent(d))}%`}</span>
-									<ProgressBar value={downloadPercent(d)} label="{code} progress" tone={activityTone(d)} />
-								</a>
-							{:else if waiting}
-								<Button size="sm" href={matchHref(waiting.id)} aria-label="Match files for {code}">Match…</Button>
-							{:else if lib?.file_path}
-								<Button size="sm" variant="ghost" aria-label="Replace {code}" onclick={() => downloadEpisode(season, row)}>Replace…</Button>
-							{:else if !upcoming(row)}
+							{#if !requester}
 								{#if librarySeriesId !== undefined && lib}
-									<Button size="sm" aria-label="Get {code}" loading={searching === `e${lib.id}`} onclick={() => autoSearchEpisode(lib)}>Get</Button>
+									<MonitorToggle
+										monitored={lib.monitored}
+										what={code}
+										onchange={(v) => setEpisodeMonitored.mutate({ seriesId: librarySeriesId, episodeId: lib.id, monitored: v })}
+									/>
 								{/if}
-								<Button size="sm" variant="ghost" aria-label="Choose a release for {code}" onclick={() => downloadEpisode(season, row)}>
-									Choose…
-								</Button>
+								{#if d}
+									<a class="under-way" href={DOWNLOADS} aria-label="{code}: {activity(d)}. View download">
+										<span>{d.status === 'completed' || d.paused ? activity(d) : `Downloading, ${Math.floor(downloadPercent(d))}%`}</span>
+										<ProgressBar value={downloadPercent(d)} label="{code} progress" tone={activityTone(d)} />
+									</a>
+								{:else if waiting}
+									<Button size="sm" href={matchHref(waiting.id)} aria-label="Match files for {code}">Match…</Button>
+								{:else if lib?.file_path}
+									<Button size="sm" variant="ghost" aria-label="Replace {code}" onclick={() => downloadEpisode(season, row)}>Replace…</Button>
+								{:else if !upcoming(row)}
+									{#if librarySeriesId !== undefined && lib}
+										<Button size="sm" aria-label="Get {code}" loading={searching === `e${lib.id}`} onclick={() => autoSearchEpisode(lib)}>Get</Button>
+									{/if}
+									<Button size="sm" variant="ghost" aria-label="Choose a release for {code}" onclick={() => downloadEpisode(season, row)}>
+										Choose…
+									</Button>
+								{/if}
 							{/if}
 						{/snippet}
 					</EpisodeCard>

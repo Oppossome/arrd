@@ -3,11 +3,13 @@ package seerr
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"generic-arr-project/internal/library/acquire"
+	"generic-arr-project/internal/library/auth"
 	"generic-arr-project/internal/library/media"
 	"generic-arr-project/internal/library/settings"
 )
@@ -21,6 +23,7 @@ const (
 // Media statuses.
 const (
 	mediaUnknown            = 1
+	mediaPending            = 2
 	mediaProcessing         = 3
 	mediaPartiallyAvailable = 4
 	mediaAvailable          = 5
@@ -28,6 +31,7 @@ const (
 
 // Request statuses.
 const (
+	requestPending   = 1
 	requestApproved  = 2
 	requestDeclined  = 3
 	requestCompleted = 5
@@ -71,9 +75,26 @@ func seerrID(kind string, libraryID int64) int64 {
 type catalog struct {
 	titles []title
 	byKey  map[titleKey]*title
+	// requests are those the caller may see.
+	requests []request
+	// viewer is the caller.
+	viewer auth.User
+	// users are every account.
+	users []auth.User
+	// counts is how many of requests count for each user.
+	counts map[int64]int
 }
 
+// loadCatalog is the catalog as the caller sees it.
 func (h *handlers) loadCatalog(ctx context.Context) (*catalog, error) {
+	viewer, ok := auth.UserFrom(ctx)
+	if !ok {
+		return nil, errors.New("seerr: no user in context")
+	}
+	return h.catalogFor(ctx, viewer)
+}
+
+func (h *handlers) catalogFor(ctx context.Context, viewer auth.User) (*catalog, error) {
 	movies, err := h.svc.Media.Movies(ctx)
 	if err != nil {
 		return nil, err
@@ -90,6 +111,19 @@ func (h *handlers) loadCatalog(ctx context.Context) (*catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	rows, err := h.svc.Requests.RowsIn(ctx, movies, series)
+	if err != nil {
+		return nil, err
+	}
+	users, err := h.svc.Auth.Users(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Users are oldest first.
+	first := slices.IndexFunc(users, auth.User.IsAdmin)
+	if first < 0 {
+		return nil, errors.New("seerr: there is no admin account")
+	}
 
 	titles := make([]title, 0, len(movies)+len(series))
 	for _, m := range movies {
@@ -102,10 +136,15 @@ func (h *handlers) loadCatalog(ctx context.Context) (*catalog, error) {
 		t.rootFolder = folders[s.RootFolderID]
 		titles = append(titles, t)
 	}
+	titles = addUndecided(titles, rows)
 	slices.SortFunc(titles, func(a, b title) int {
 		return cmp.Or(cmp.Compare(b.addedAt, a.addedAt), cmp.Compare(b.id, a.id))
 	})
-	return newCatalog(titles, active), nil
+	c := newCatalog(titles, active)
+	c.viewer = viewer
+	c.users = users
+	c.setRequests(c.listRequests(users[first], users, rows))
+	return c, nil
 }
 
 func (h *handlers) rootFolderPaths(ctx context.Context) (map[int64]string, error) {
@@ -196,11 +235,6 @@ func seriesTitle(s media.Series) title {
 	return t
 }
 
-// requests lists the titles that count as requested.
-func (c *catalog) requests() []title {
-	return c.where(func(t title) bool { return t.requested })
-}
-
 // known reports whether t is requested or has files. Other titles in the
 // library were only looked at, and Seerr would not have them as media.
 func (t title) known() bool { return t.status != mediaUnknown }
@@ -227,8 +261,10 @@ func (c *catalog) mediaInfo(key titleKey) *mediaJSON {
 	}
 	m := t.mediaJSON()
 	m.Requests = []requestJSON{}
-	if t.requested {
-		m.Requests = append(m.Requests, t.requestJSON(nil))
+	for _, r := range c.requests {
+		if r.title.key == key {
+			m.Requests = append(m.Requests, c.requestJSON(r, nil))
+		}
 	}
 	return m
 }
@@ -339,22 +375,31 @@ type requestJSON struct {
 	CanRemove     bool         `json:"canRemove"`
 }
 
-// requestJSON describes the request for t. m is nil where the request is
-// itself part of its media.
-func (t title) requestJSON(m *mediaJSON) requestJSON {
-	r := requestJSON{
-		ID: t.id, Status: t.requestStatus(), Type: t.key.kind, CreatedAt: t.addedAt, UpdatedAt: t.addedAt,
-		RequestedBy: adminUser(0), ModifiedBy: adminUser(0), Media: m, Seasons: []seasonJSON{},
-		ServerID: serverID, ProfileID: profileID, ProfileName: serverName, RootFolder: t.rootFolder,
-		Tags: []int{}, CanRemove: true,
-	}
+// requestedSeasons are the seasons of t that are being looked for.
+func (t title) requestedSeasons() []seasonJSON {
+	out := []seasonJSON{}
 	for _, s := range t.seasons {
 		if s.requested {
-			r.Seasons = append(r.Seasons, t.seasonJSON(s.number, requestStatusOf(s.status)))
+			out = append(out, t.seasonJSON(s.number, requestStatusOf(s.status)))
 		}
 	}
-	r.SeasonCount = len(r.Seasons)
-	return r
+	return out
+}
+
+// requestJSON describes r. m is nil where the request is itself part of its
+// media.
+func (c *catalog) requestJSON(r request, m *mediaJSON) requestJSON {
+	out := requestJSON{
+		ID: r.id, Status: r.status, Type: r.title.key.kind, CreatedAt: r.createdAt, UpdatedAt: r.createdAt,
+		RequestedBy: userJSON(r.by, c.requestedBy(r.by.id)), ModifiedBy: userJSON(r.by, 0), Media: m,
+		Seasons: r.seasons, SeasonCount: len(r.seasons),
+		ServerID: serverID, ProfileID: profileID, ProfileName: serverName,
+		Tags: []int{}, CanRemove: c.viewer.IsAdmin() || r.status == requestPending,
+	}
+	if c.viewer.IsAdmin() {
+		out.RootFolder = r.title.rootFolder
+	}
+	return out
 }
 
 // downloadStatus is Seerr's DownloadingItem.

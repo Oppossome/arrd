@@ -22,11 +22,14 @@ func sessionCookieFor(r *http.Request, token string) *http.Cookie {
 func (h *handlers) Session(ctx context.Context, _ apigen.SessionRequestObject) (apigen.SessionResponseObject, error) {
 	out := apigen.Session200JSONResponse{SetupComplete: h.svc.Auth.SetupComplete()}
 	if out.SetupComplete {
-		ok, err := h.svc.Auth.ValidateSession(ctx, sessionCookie(httpRequest(ctx)))
+		user, err := h.svc.Auth.ValidateSession(ctx, sessionCookie(httpRequest(ctx)))
 		if err != nil {
 			return nil, err
 		}
-		out.Authenticated = ok
+		if user != nil {
+			u := toAPIUser(*user)
+			out.Authenticated, out.User = true, &u
+		}
 	}
 	return out, nil
 }
@@ -36,7 +39,7 @@ func (h *handlers) Login(ctx context.Context, req apigen.LoginRequestObject) (ap
 		return nil, errSetupRequired
 	}
 	r := httpRequest(ctx)
-	token, err := h.svc.Auth.Login(ctx, req.Body.Password, httpreq.ClientIP(r))
+	token, _, err := h.svc.Auth.Login(ctx, req.Body.Username, req.Body.Password, httpreq.ClientIP(r))
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +58,7 @@ func (h *handlers) Logout(ctx context.Context, _ apigen.LogoutRequestObject) (ap
 
 // ChangePassword keeps the caller's own session and ends all others.
 func (h *handlers) ChangePassword(ctx context.Context, req apigen.ChangePasswordRequestObject) (apigen.ChangePasswordResponseObject, error) {
-	err := h.svc.Auth.ChangePassword(ctx, req.Body.CurrentPassword, req.Body.NewPassword, sessionCookie(httpRequest(ctx)))
+	err := h.svc.Auth.ChangePassword(ctx, currentUser(ctx).ID, req.Body.CurrentPassword, req.Body.NewPassword, sessionCookie(httpRequest(ctx)))
 	if err != nil {
 		return nil, err
 	}

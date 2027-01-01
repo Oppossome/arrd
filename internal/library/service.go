@@ -1,12 +1,13 @@
 // Package library wires arrd's application services together. The logic
 // lives in the subpackages:
 //
-//   - auth: admin password, sessions, the API key and setup state
+//   - auth: user accounts, sessions, the API key and setup state
 //   - settings: download, quality and general settings, root folders
 //   - engine: the torrent engine and VPN tunnel, and the traffic network
 //   - vpnconfig: saving, testing and monitoring the VPN
 //   - indexers: configured indexers, site definitions and searching them
 //   - media: the movie and TV library, TMDB browsing and artwork
+//   - requests: who asked for which titles, and approving them
 //   - acquire: searching, grabbing, downloading and importing releases
 //   - diskimport: adding titles that are already on disk
 //   - mediaservers: Plex, Jellyfin, ... told to rescan after imports
@@ -28,6 +29,7 @@ import (
 	"generic-arr-project/internal/library/indexers"
 	"generic-arr-project/internal/library/media"
 	"generic-arr-project/internal/library/mediaservers"
+	"generic-arr-project/internal/library/requests"
 	"generic-arr-project/internal/library/settings"
 	"generic-arr-project/internal/library/setup"
 	"generic-arr-project/internal/library/tmdb"
@@ -53,6 +55,7 @@ type Services struct {
 	Indexers     *indexers.Service
 	TMDB         *tmdb.Provider
 	Media        *media.Service
+	Requests     *requests.Service
 	MediaServers *mediaservers.Service
 	Acquire      *acquire.Service
 	DiskImport   *diskimport.Service
@@ -142,6 +145,9 @@ func New(d Deps) (*Services, error) {
 		Store: d.Store, Settings: s.Settings, TMDB: s.TMDB, Searcher: wantedSearcher{s},
 		Direct: d.Direct, DataDir: d.DataDir, PosterBaseURL: d.PosterBaseURL, Log: log, Now: now,
 	}); err != nil {
+		return nil, err
+	}
+	if s.Requests, err = requests.New(requests.Deps{Store: d.Store, Media: s.Media, Now: now}); err != nil {
 		return nil, err
 	}
 	if s.MediaServers, err = mediaservers.New(mediaservers.Deps{

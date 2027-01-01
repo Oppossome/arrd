@@ -245,7 +245,8 @@
 <table>
 	<thead><tr><th>Service</th><th>Owns</th><th>Uses</th></tr></thead>
 	<tbody>
-		<tr><td><code>auth</code></td><td>Admin password, login sessions, API key, “is setup complete?”</td><td>store</td></tr>
+		<tr><td><code>auth</code></td><td>User accounts and roles, login sessions, API key, “is setup complete?”</td><td>store</td></tr>
+		<tr><td><code>requests</code></td><td>Who asked for which titles, approving and declining them</td><td>store, media</td></tr>
 		<tr><td><code>settings</code></td><td>Download dirs, quality limits, general and network (LAN) settings, root folders</td><td>store, tmdb</td></tr>
 		<tr><td><code>engine</code></td><td>The running torrent engine + VPN tunnel (the <em>runtime</em>). Starts, swaps and stops it, and decides which network traffic uses</td><td>store, VPN provider registry</td></tr>
 		<tr><td><code>vpnconfig</code></td><td>Saving and testing the VPN config, checking the tunnel is alive, PIA port forwarding</td><td>store, engine</td></tr>
@@ -340,7 +341,8 @@
 <table>
 	<thead><tr><th>Tables</th><th>Holds</th></tr></thead>
 	<tbody>
-		<tr><td><code>app_settings</code>, <code>download_settings</code>, <code>quality_settings</code>, <code>vpn_settings</code></td><td>single-row config (password hash, API key, dirs, limits, VPN provider + settings JSON)</td></tr>
+		<tr><td><code>app_settings</code>, <code>download_settings</code>, <code>quality_settings</code>, <code>vpn_settings</code></td><td>single-row config (API key, dirs, limits, VPN provider + settings JSON)</td></tr>
+		<tr><td><code>users</code>, <code>sessions</code>, <code>requests</code></td><td>accounts, logins, and who asked for what</td></tr>
 		<tr><td><code>root_folders</code></td><td>library destinations for movies and TV</td></tr>
 		<tr><td><code>indexers</code>, <code>media_servers</code></td><td>configured integrations: type/definition id + settings JSON</td></tr>
 		<tr><td><code>movies</code>, <code>series</code>, <code>episodes</code></td><td>the library and what is still wanted</td></tr>

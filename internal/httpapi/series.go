@@ -68,6 +68,9 @@ func (h *handlers) SeriesEpisodes(ctx context.Context, req apigen.SeriesEpisodes
 	if err != nil {
 		return nil, err
 	}
+	for i := range out {
+		out[i].FilePath = shownPath(ctx, out[i].FilePath)
+	}
 	return apigen.SeriesEpisodes200JSONResponse(mapSlice(out, toAPIEpisode)), nil
 }
 

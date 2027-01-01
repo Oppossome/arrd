@@ -1237,6 +1237,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every account. Admins only. */
+        get: operations["listUsers"];
+        put?: never;
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Resets a password (signing the user out) or changes auto-approval. */
+        put: operations["updateUser"];
+        post?: never;
+        /** @description Removes an account and its requests. The last admin cannot be removed. */
+        delete: operations["deleteUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Newest first. Admins get everyone's; requesters only their own. */
+        get: operations["listRequests"];
+        put?: never;
+        /** @description Asks for a movie or seasons of a series. Approved at once for admins and auto-approved users. */
+        post: operations["createRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{mediaType}/{tmdbId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaType: components["parameters"]["RequestMediaType"];
+                tmdbId: components["parameters"]["TMDBID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Withdraws the caller's own pending requests for a title. */
+        delete: operations["cancelRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{mediaType}/{tmdbId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaType: components["parameters"]["RequestMediaType"];
+                tmdbId: components["parameters"]["TMDBID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Admins only. */
+        post: operations["approveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{mediaType}/{tmdbId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaType: components["parameters"]["RequestMediaType"];
+                tmdbId: components["parameters"]["TMDBID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Admins only. */
+        post: operations["declineRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1248,6 +1363,59 @@ export interface components {
         };
         Health: {
             status: string;
+        };
+        /** @enum {string} */
+        Role: "admin" | "requester";
+        User: {
+            /** Format: int64 */
+            id: number;
+            username: string;
+            role: components["schemas"]["Role"];
+            /** @description A requester's requests need no approval. */
+            auto_approve: boolean;
+            created_at: string;
+        };
+        CreateUserRequest: {
+            username: string;
+            password: string;
+            role: components["schemas"]["Role"];
+            auto_approve?: boolean;
+        };
+        UpdateUserRequest: {
+            password?: string;
+            auto_approve?: boolean;
+        };
+        /** @enum {string} */
+        RequestStatus: "pending" | "approved" | "declined" | "available";
+        /** @description A title's requests that share a status. */
+        TitleRequest: {
+            media_type: components["schemas"]["MediaType"];
+            /** Format: int64 */
+            tmdb_id: number;
+            status: components["schemas"]["RequestStatus"];
+            title: string;
+            /** @description 0 if unknown. */
+            year: number;
+            poster_path?: string;
+            created_at: string;
+            requesters: string[];
+            seasons: components["schemas"]["RequestSeason"][];
+        };
+        RequestSeason: {
+            season: number;
+            requesters: string[];
+        };
+        CreateRequestInput: {
+            media_type: components["schemas"]["MediaType"];
+            /** Format: int64 */
+            tmdb_id: number;
+            seasons?: number[];
+            /** @description Every season except specials. */
+            all_seasons?: boolean;
+        };
+        ApproveRequestInput: {
+            /** @description The pending seasons to approve; the rest are declined. Left out, all are approved. */
+            seasons?: number[];
         };
         /** @enum {string} */
         ImportMode: "hardlink" | "copy" | "move";
@@ -1273,8 +1441,10 @@ export interface components {
         Session: {
             authenticated: boolean;
             setup_complete: boolean;
+            user?: components["schemas"]["User"];
         };
         LoginRequest: {
+            username: string;
             password: string;
         };
         ChangePasswordRequest: {
@@ -2268,6 +2438,7 @@ export interface components {
         };
     };
     parameters: {
+        RequestMediaType: components["schemas"]["MediaType"];
         ID: number;
         TMDBID: number;
         Season: number;
@@ -4564,6 +4735,214 @@ export interface operations {
         };
         responses: {
             /** @description Imported. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description The new account. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaType: components["parameters"]["RequestMediaType"];
+                tmdbId: components["parameters"]["TMDBID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    approveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaType: components["parameters"]["RequestMediaType"];
+                tmdbId: components["parameters"]["TMDBID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Approved; arrd is looking for it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    declineRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaType: components["parameters"]["RequestMediaType"];
+                tmdbId: components["parameters"]["TMDBID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
             204: {
                 headers: {
                     [name: string]: unknown;

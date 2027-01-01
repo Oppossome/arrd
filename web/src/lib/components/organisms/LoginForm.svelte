@@ -6,16 +6,22 @@
 	import { useMutation } from '#lib/api/query.js';
 
 	let { next = null }: { next?: string | null } = $props();
+	let username = $state('');
 	let password = $state('');
 	const login = useMutation('login');
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
-		login.mutate(password, { onSuccess: () => void goto(safeNext(next) ?? HOME) });
+		login.mutate({ username, password }, { onSuccess: () => void goto(safeNext(next) ?? HOME) });
 	}
 </script>
 
 <form class="form" onsubmit={submit}>
+	<FormField id="username" label="Username">
+		{#snippet children(a)}
+			<Input autocomplete="username" autocapitalize="none" required bind:value={username} {...a} />
+		{/snippet}
+	</FormField>
 	<FormField id="password" label="Password">
 		{#snippet children(a)}
 			<Input type="password" autocomplete="current-password" required bind:value={password} {...a} />

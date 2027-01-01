@@ -23,6 +23,7 @@ Much of this project was written with the help of AI coding tools. A person dire
 - **Search automatically or by hand.** arrd syncs RSS feeds and searches regularly for what's missing. It waits for a movie's digital release, because earlier copies are usually fake. You can also pick a release yourself, or add your own magnet link or `.torrent` file.
 - **Download without a separate client.** Torrent traffic can be confined to a WireGuard tunnel: a static config, or Private Internet Access with port forwarding.
 - **Recover from bad releases.** When a release arrd picked stalls for 6 hours or contains no usable video, arrd tries the next best one.
+- **Share it.** Give others accounts of their own: they browse and request titles, and you approve them.
 - **Work with Seerr apps.** Apps made for Seerr, Overseerr or Jellyseerr can search, request and follow titles in arrd.
 - **Import and keep seeding.** Files are renamed into your library by hardlink, copy or move. Seeding can stop at a ratio or time, and upload speed can be limited. Plex and Jellyfin can be told to rescan.
 
@@ -88,12 +89,21 @@ There is no config file, only these startup options:
 | `-definitions-dir` | `ARRD_DEFINITIONS_DIR` | `DATA-DIR/definitions`                          |
 | `-log-level`       | `ARRD_LOG_LEVEL`       | `info`                                          |
 
+## Users
+
+The account made during setup is `admin`. Add others under **Settings → Users**:
+
+- **Admins** can do everything.
+- **Requesters** browse and request titles. Nothing they ask for is searched for until an admin approves it on the **Requests** page, unless you switch on auto-approve for them.
+
+If you are upgrading, your old password now belongs to `admin`.
+
 ## Seerr apps
 
 arrd answers the parts of the [Seerr](https://github.com/seerr-team/seerr) API that apps built for it commonly use, such as dashboards, chat bots and mobile apps. In the app, enter:
 
 - **URL:** arrd's address followed by `/seerr`, for example `http://192.168.1.10:8484/seerr`.
-- **API key:** the one from arrd's settings. Apps that sign in with a user name instead take any name, with arrd's admin password.
+- **API key:** the one from arrd's settings, which acts as the first admin. Apps that sign in instead take an arrd username (or `username@arrd.local`) and its password.
 
 This needs no extra options, also in Docker.
 
@@ -118,11 +128,12 @@ In the app, enter the server's address, port 5055 and the API key. If Seerr alre
 
 ### Differences from Seerr
 
-arrd has a single user and nothing to approve, so some things differ from Seerr:
+Accounts are arrd's own, with two roles: admins, and requesters whose requests wait for approval. Some things differ from Seerr:
 
-- Every request is approved at once and searched for. Movies and shows you monitor in arrd are listed as requests too.
-- Declining or deleting a request stops arrd from looking for the title. Files and running downloads are kept.
-- There are no issues, watchlists, notifications, Rotten Tomatoes ratings or separate 4K requests.
+- Movies and shows you monitor in arrd are listed as approved requests, even if nobody asked for them.
+- Declining or deleting an approved request stops arrd from looking for the title. Files and running downloads are kept.
+- Seasons and folders cannot be changed when approving from an app. Use arrd's Requests page to approve only some seasons.
+- There are no quotas, issues, watchlists, notifications, Rotten Tomatoes ratings or separate 4K requests.
 
 ## Updating
 

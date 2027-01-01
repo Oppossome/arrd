@@ -10,33 +10,31 @@ import (
 )
 
 const createAppSettings = `-- name: CreateAppSettings :one
-INSERT INTO app_settings (id, api_key, tmdb_api_key, password_hash)
-VALUES (1, ?1, ?2, ?3)
-RETURNING id, setup_completed_at, api_key, tmdb_api_key, password_hash, expose_lan
+INSERT INTO app_settings (id, api_key, tmdb_api_key)
+VALUES (1, ?1, ?2)
+RETURNING id, setup_completed_at, api_key, tmdb_api_key, expose_lan
 `
 
 type CreateAppSettingsParams struct {
-	APIKey       string
-	TMDBAPIKey   string
-	PasswordHash string
+	APIKey     string
+	TMDBAPIKey string
 }
 
 func (q *Queries) CreateAppSettings(ctx context.Context, arg CreateAppSettingsParams) (AppSetting, error) {
-	row := q.db.QueryRowContext(ctx, createAppSettings, arg.APIKey, arg.TMDBAPIKey, arg.PasswordHash)
+	row := q.db.QueryRowContext(ctx, createAppSettings, arg.APIKey, arg.TMDBAPIKey)
 	var i AppSetting
 	err := row.Scan(
 		&i.ID,
 		&i.SetupCompletedAt,
 		&i.APIKey,
 		&i.TMDBAPIKey,
-		&i.PasswordHash,
 		&i.ExposeLAN,
 	)
 	return i, err
 }
 
 const getAppSettings = `-- name: GetAppSettings :one
-SELECT id, setup_completed_at, api_key, tmdb_api_key, password_hash, expose_lan FROM app_settings WHERE id = 1
+SELECT id, setup_completed_at, api_key, tmdb_api_key, expose_lan FROM app_settings WHERE id = 1
 `
 
 func (q *Queries) GetAppSettings(ctx context.Context) (AppSetting, error) {
@@ -47,7 +45,6 @@ func (q *Queries) GetAppSettings(ctx context.Context) (AppSetting, error) {
 		&i.SetupCompletedAt,
 		&i.APIKey,
 		&i.TMDBAPIKey,
-		&i.PasswordHash,
 		&i.ExposeLAN,
 	)
 	return i, err
@@ -68,15 +65,6 @@ UPDATE app_settings SET expose_lan = ?1 WHERE id = 1
 
 func (q *Queries) SetExposeLAN(ctx context.Context, exposeLan bool) error {
 	_, err := q.db.ExecContext(ctx, setExposeLAN, exposeLan)
-	return err
-}
-
-const setPasswordHash = `-- name: SetPasswordHash :exec
-UPDATE app_settings SET password_hash = ?1 WHERE id = 1
-`
-
-func (q *Queries) SetPasswordHash(ctx context.Context, passwordHash string) error {
-	_, err := q.db.ExecContext(ctx, setPasswordHash, passwordHash)
 	return err
 }
 

@@ -67,10 +67,10 @@ func TestBrowserLoginFlow(t *testing.T) {
 	if r := b.do("GET", "/api/v1/movies", "", nil); r.StatusCode != http.StatusUnauthorized {
 		t.Errorf("after logout = %d", r.StatusCode)
 	}
-	if r := b.do("POST", "/api/v1/auth/login", `{"password":"nope"}`, nil); r.StatusCode != http.StatusUnauthorized {
+	if r := b.do("POST", "/api/v1/auth/login", `{"username":"admin","password":"nope"}`, nil); r.StatusCode != http.StatusUnauthorized {
 		t.Errorf("wrong password = %d", r.StatusCode)
 	}
-	if r := b.do("POST", "/api/v1/auth/login", `{"password":"correct horse battery"}`, map[string]string{"X-Forwarded-Proto": "https"}); r.StatusCode != http.StatusNoContent {
+	if r := b.do("POST", "/api/v1/auth/login", `{"username":"admin","password":"correct horse battery"}`, map[string]string{"X-Forwarded-Proto": "https"}); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("login = %d", r.StatusCode)
 	} else if c := r.Cookies(); len(c) != 1 || !c[0].Secure {
 		t.Errorf("cookie behind an HTTPS proxy should be Secure: %+v", c)
@@ -91,7 +91,7 @@ func TestLoginRateLimit(t *testing.T) {
 	b := newBrowser(t, srv)
 	var last *http.Response
 	for i := 0; i < 6; i++ {
-		last = b.do("POST", "/api/v1/auth/login", `{"password":"wrong"}`, nil)
+		last = b.do("POST", "/api/v1/auth/login", `{"username":"admin","password":"wrong"}`, nil)
 	}
 	if last.StatusCode != http.StatusTooManyRequests || last.Header.Get("Retry-After") == "" {
 		t.Errorf("6th failure = %d, Retry-After %q", last.StatusCode, last.Header.Get("Retry-After"))

@@ -2,8 +2,11 @@ package seerr
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
+	"generic-arr-project/internal/library/apperr"
+	"generic-arr-project/internal/library/auth"
 	"generic-arr-project/internal/library/settings"
 )
 
@@ -12,13 +15,13 @@ const (
 	// it against the oldest version they support.
 	apiVersion = "3.0.0"
 
-	adminID     = 1
-	adminIDText = "1"
 	// permissionAdmin implies every other permission.
-	permissionAdmin = 2
-	userTypeLocal   = 2
-	// adminCreatedAt stands in for a date arrd does not keep.
-	adminCreatedAt = "1970-01-01T00:00:00Z"
+	permissionAdmin       = 2
+	permissionRequest     = 32
+	permissionAutoApprove = 128
+	userTypeLocal         = 2
+	// userCreatedAt stands in for a date clients do not need.
+	userCreatedAt = "1970-01-01T00:00:00Z"
 
 	mediaServerNotConfigured = 4
 
@@ -42,24 +45,37 @@ func (h *handlers) routePublic(mux *http.ServeMux) {
 func (h *handlers) routeAccount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/auth/me", h.serve(h.me))
 	mux.HandleFunc("GET /api/v1/user", h.serve(h.users))
-	mux.HandleFunc("GET /api/v1/user/{id}", h.serve(func(*http.Request) (response, error) {
-		return response{}, fail(http.StatusNotFound, "User not found.")
-	}))
 	// Clients that hold the API key look up the account of a Jellyfin user.
 	mux.HandleFunc("GET /api/v1/user/jellyfin/{guid}", h.serve(h.me))
 
-	const admin = "GET /api/v1/user/" + adminIDText
 	unlimited := map[string]any{"used": 0, "restricted": false}
 	emptyWatchlist := map[string]any{"page": 1, "totalPages": 1, "totalResults": 0, "results": []any{}}
-	mux.HandleFunc(admin, h.serve(h.me))
-	mux.HandleFunc(admin+"/requests", h.serve(h.listRequests))
-	mux.HandleFunc(admin+"/quota", h.fixed(map[string]any{"movie": unlimited, "tv": unlimited}))
-	mux.HandleFunc(admin+"/watchlist", h.fixed(emptyWatchlist))
-	mux.HandleFunc("GET /api/v1/discover/watchlist", h.fixed(emptyWatchlist))
-	mux.HandleFunc(admin+"/settings/permissions", h.fixed(map[string]int{"permissions": permissionAdmin}))
-	mux.HandleFunc(admin+"/settings/notifications", h.fixed(map[string]any{
-		"discordEnabled": false, "discordId": nil, "discordIds": []string{}, "notificationTypes": map[string]int{},
+	mux.HandleFunc("GET /api/v1/user/{id}", h.forUser(func(r *http.Request, u auth.User) (response, error) {
+		out, err := h.userWithCount(r.Context(), u)
+		return response{body: out}, err
 	}))
+	// One pattern each would clash with the jellyfin lookup above.
+	subroutes := map[string]http.HandlerFunc{
+		"requests": h.forUser(func(r *http.Request, u auth.User) (response, error) {
+			return h.requestsBy(r, u.ID)
+		}),
+		"quota":     h.fixed(map[string]any{"movie": unlimited, "tv": unlimited}),
+		"watchlist": h.fixed(emptyWatchlist),
+		"settings/permissions": h.forUser(func(_ *http.Request, u auth.User) (response, error) {
+			return ok(map[string]int{"permissions": personOf(u).perm})
+		}),
+		"settings/notifications": h.fixed(map[string]any{
+			"discordEnabled": false, "discordId": nil, "discordIds": []string{}, "notificationTypes": map[string]int{},
+		}),
+	}
+	mux.HandleFunc("GET /api/v1/user/{id}/{part...}", func(w http.ResponseWriter, r *http.Request) {
+		if handler, found := subroutes[r.PathValue("part")]; found {
+			handler(w, r)
+			return
+		}
+		h.unsupported(w, r)
+	})
+	mux.HandleFunc("GET /api/v1/discover/watchlist", h.fixed(emptyWatchlist))
 
 	mux.HandleFunc("GET /api/v1/settings/main", h.fixed(publicSettings()))
 	mux.HandleFunc("GET /api/v1/settings/about", h.serve(h.about))
@@ -70,7 +86,7 @@ func (h *handlers) routeAccount(mux *http.ServeMux) {
 		list := h.serve(func(r *http.Request) (response, error) { return h.servers(r, mt) })
 		mux.HandleFunc("GET /api/v1/settings/"+service, list)
 		mux.HandleFunc("GET /api/v1/service/"+service, list)
-		mux.HandleFunc("GET /api/v1/service/"+service+"/{id}", h.serve(func(r *http.Request) (response, error) {
+		mux.HandleFunc("GET /api/v1/service/"+service+"/{id}", h.adminOnly(func(r *http.Request) (response, error) {
 			return h.serverDetails(r, mt)
 		}))
 	}
@@ -110,33 +126,74 @@ type user struct {
 	Warnings                   []string `json:"warnings"`
 }
 
-func adminUser(requestCount int) user {
+func userJSON(p person, requestCount int) user {
 	return user{
-		ID: adminID, Email: "admin@arrd.local", Username: "admin", DisplayName: "admin",
-		UserType: userTypeLocal, Permissions: permissionAdmin, Avatar: "/avatar.png",
-		CreatedAt: adminCreatedAt, UpdatedAt: adminCreatedAt, RequestCount: requestCount, Warnings: []string{},
+		ID: int(p.id), Email: p.name + emailDomain, Username: p.name, DisplayName: p.name,
+		UserType: userTypeLocal, Permissions: p.perm, Avatar: "/avatar.png",
+		CreatedAt: userCreatedAt, UpdatedAt: userCreatedAt, RequestCount: requestCount, Warnings: []string{},
 	}
 }
 
-func (h *handlers) admin(ctx context.Context) (user, error) {
-	c, err := h.loadCatalog(ctx)
+func (h *handlers) userWithCount(ctx context.Context, u auth.User) (user, error) {
+	c, err := h.catalogFor(ctx, u)
 	if err != nil {
 		return user{}, err
 	}
-	return adminUser(len(c.requests())), nil
+	return userJSON(personOf(u), c.requestedBy(u.ID)), nil
 }
 
 func (h *handlers) me(r *http.Request) (response, error) {
-	u, err := h.admin(r.Context())
+	u, err := h.userWithCount(r.Context(), currentUser(r.Context()))
 	return response{body: u}, err
 }
 
+// pathUser is the user named in the path: anyone for an admin, otherwise
+// only the caller.
+func (h *handlers) pathUser(r *http.Request) (auth.User, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return auth.User{}, err
+	}
+	if viewer := currentUser(r.Context()); !viewer.IsAdmin() && viewer.ID != id {
+		return auth.User{}, fail(http.StatusForbidden, forbiddenMessage)
+	}
+	return h.userByID(r.Context(), id)
+}
+
+func (h *handlers) userByID(ctx context.Context, id int64) (auth.User, error) {
+	u, err := h.svc.Auth.User(ctx, id)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return auth.User{}, fail(http.StatusNotFound, "User not found.")
+	}
+	return u, err
+}
+
+func (h *handlers) forUser(e func(*http.Request, auth.User) (response, error)) http.HandlerFunc {
+	return h.serve(func(r *http.Request) (response, error) {
+		u, err := h.pathUser(r)
+		if err != nil {
+			return response{}, err
+		}
+		return e(r, u)
+	})
+}
+
+// users lists every account to an admin, and a requester only their own.
 func (h *handlers) users(r *http.Request) (response, error) {
-	u, err := h.admin(r.Context())
+	viewer := currentUser(r.Context())
+	c, err := h.loadCatalog(r.Context())
 	if err != nil {
 		return response{}, err
 	}
-	p, err := paginate(r, []user{u}, 10)
+	all := []auth.User{viewer}
+	if viewer.IsAdmin() {
+		all = c.users
+	}
+	out := make([]user, len(all))
+	for i, u := range all {
+		out[i] = userJSON(personOf(u), c.requestedBy(u.ID))
+	}
+	p, err := paginate(r, out, 10)
 	return response{body: p}, err
 }
 
@@ -146,7 +203,7 @@ func (h *handlers) about(r *http.Request) (response, error) {
 		return response{}, err
 	}
 	return ok(map[string]any{
-		"version": apiVersion, "totalRequests": len(c.requests()), "totalMediaItems": len(c.media()),
+		"version": apiVersion, "totalRequests": len(c.requests), "totalMediaItems": len(c.media()),
 	})
 }
 
@@ -176,6 +233,9 @@ func arrdServer(folders []settings.RootFolder) (server, bool) {
 }
 
 func (h *handlers) servers(r *http.Request, mt settings.MediaType) (response, error) {
+	if !currentUser(r.Context()).IsAdmin() {
+		return ok([]server{})
+	}
 	folders, err := h.svc.Settings.RootFolders(r.Context(), mt)
 	if err != nil {
 		return response{}, err

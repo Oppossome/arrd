@@ -83,6 +83,8 @@ const filterKey = (f: T.TitleFilter) => [[...f.genres].sort((a, b) => a - b), f.
 
 export const keys = {
 	session: ['session'] as const,
+	users: ['users'] as const,
+	requests: ['requests'] as const,
 	status: ['status'] as const,
 	setupStatus: ['setup', 'status'] as const,
 	dirs: (path: string) => ['dirs', path] as const,
@@ -176,6 +178,9 @@ const SEARCH_CACHE ={ staleTime: 5 * 60_000, gcTime: 10 * 60_000, enabled: false
 
 export const queries = {
 	session: () => ({ queryKey: keys.session, queryFn: api.session, staleTime: 0 }),
+	users: () => ({ queryKey: keys.users, queryFn: api.users.list }),
+	// Polled: other people make and decide requests.
+	requests: () => ({ queryKey: keys.requests, queryFn: api.requests.list, refetchInterval: 30_000 }),
 	status: () => ({ queryKey: keys.status, queryFn: api.status, refetchInterval: 15_000 }),
 	setupStatus: () => ({ queryKey: keys.setupStatus, queryFn: api.setup.status, staleTime: Infinity }),
 	dirs: (path: string) => ({ queryKey: keys.dirs(path), queryFn: () => api.listDirs(path), staleTime: 10_000 }),
@@ -352,13 +357,43 @@ export const libraryChanged = (qc: QueryClient) => invalidate(qc, keys.movies.al
  */
 export const mutations = {
 	login: (qc: QueryClient) => ({
-		mutationFn: (password: string) => api.login(password),
+		mutationFn: (v: { username: string; password: string }) => api.login(v.username, v.password),
 		onSuccess: () => qc.resetQueries()
 	}),
 	logout: (qc: QueryClient) => ({
 		mutationFn: () => api.logout(),
 		onSuccess: () => qc.clear()
 	}),
+	createUser: (qc: QueryClient) => ({
+		mutationFn: (input: T.CreateUserRequest) => api.users.create(input),
+		onSuccess: () => invalidate(qc, keys.users)
+	}),
+	updateUser: (qc: QueryClient) => ({
+		mutationFn: (v: { id: number; input: T.UpdateUserRequest }) => api.users.update(v.id, v.input),
+		onSuccess: () => invalidate(qc, keys.users)
+	}),
+	deleteUser: (qc: QueryClient) => ({
+		mutationFn: (id: number) => api.users.remove(id),
+		onSuccess: () => invalidate(qc, keys.users, keys.requests)
+	}),
+	createRequest: (qc: QueryClient) => ({
+		mutationFn: (input: T.CreateRequestInput) => api.requests.create(input),
+		onSuccess: () => invalidate(qc, keys.requests, keys.movies.all, keys.series.all, ...libraryMarks)
+	}),
+	cancelRequest: (qc: QueryClient) => ({
+		mutationFn: (v: { mediaType: T.MediaType; tmdbId: number }) => api.requests.cancel(v.mediaType, v.tmdbId),
+		onSuccess: () => invalidate(qc, keys.requests)
+	}),
+	approveRequest: (qc: QueryClient) => ({
+		mutationFn: (v: { mediaType: T.MediaType; tmdbId: number; seasons?: number[] }) =>
+			api.requests.approve(v.mediaType, v.tmdbId, v.seasons),
+		onSuccess: () => invalidate(qc, keys.requests, keys.movies.all, keys.series.all, keys.queue.all, ...libraryMarks)
+	}),
+	declineRequest: (qc: QueryClient) => ({
+		mutationFn: (v: { mediaType: T.MediaType; tmdbId: number }) => api.requests.decline(v.mediaType, v.tmdbId),
+		onSuccess: () => invalidate(qc, keys.requests)
+	}),
+
 	validateTMDB: () => ({ mutationFn: (key: string) => api.setup.validateTMDB(key) }),
 	validatePaths: () => ({ mutationFn: (body: Parameters<typeof api.setup.validatePaths>[0]) => api.setup.validatePaths(body) }),
 	validateVPN: () => ({ mutationFn: (input: T.VPNInput) => api.setup.validateVPN(input) }),

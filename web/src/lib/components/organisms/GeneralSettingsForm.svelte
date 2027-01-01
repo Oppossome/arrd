@@ -5,12 +5,11 @@
 	import { fieldError } from '#lib/api/client.js';
 	import { queries, useMutation } from '#lib/api/query.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
-	import LogoutButton from './LogoutButton.svelte';
+	import PasswordSettings from './PasswordSettings.svelte';
 
 	const general = createQuery(() => queries.generalSettings());
 	const updateGeneral = useMutation('updateGeneral');
 	const regenerate = useMutation('regenerateAPIKey');
-	const changePassword = useMutation('changePassword');
 
 	const tmdbSet = $derived(general.data?.tmdb_api_key_set ?? false);
 	let editingTMDB = $state(false);
@@ -18,12 +17,6 @@
 
 	let confirmRegenerate = $state(false);
 	let newKey = $state<string | null>(null);
-
-	let changingPassword = $state(false);
-	let current = $state('');
-	let next = $state('');
-	let confirm = $state('');
-	const mismatch = $derived(confirm.length > 0 && next !== confirm);
 
 	function closeTMDB() {
 		editingTMDB = false;
@@ -53,26 +46,6 @@
 		regenerate.reset();
 	}
 
-	function closePassword() {
-		changingPassword = false;
-		current = next = confirm = '';
-		changePassword.reset();
-	}
-	function savePassword(e: SubmitEvent) {
-		e.preventDefault();
-		if (mismatch) return;
-		changePassword.mutate(
-			{ current, next },
-			{
-				onSuccess: () => {
-					closePassword();
-					toasts.push('success', 'Password changed; other sessions were signed out');
-				}
-			}
-		);
-	}
-	const currentPwErr = $derived(fieldError(changePassword.error, 'current_password'));
-	const newPwErr = $derived(fieldError(changePassword.error, 'new_password'));
 </script>
 
 {#if general.isPending}
@@ -134,39 +107,7 @@
 	</section>
 {/if}
 
-<section class="section" aria-label="Password">
-	<div class="head">
-		<Heading level={2}>Password</Heading>
-		<Text size="sm" tone="muted">Changing it signs out your other sessions.</Text>
-	</div>
-	{#if changingPassword}
-		<form class="stack" onsubmit={savePassword}>
-			<FormField id="pw-current" label="Current password" error={currentPwErr}>
-				{#snippet children(a)}<Input {...a} type="password" autocomplete="current-password" bind:value={current} required />{/snippet}
-			</FormField>
-			<div class="pair">
-				<FormField id="pw-new" label="New password" hint="At least 8 characters" error={newPwErr}>
-					{#snippet children(a)}<Input {...a} type="password" autocomplete="new-password" bind:value={next} required minlength={8} />{/snippet}
-				</FormField>
-				<FormField id="pw-confirm" label="Confirm new password" error={mismatch ? 'Passwords do not match' : undefined}>
-					{#snippet children(a)}<Input {...a} type="password" autocomplete="new-password" bind:value={confirm} required />{/snippet}
-				</FormField>
-			</div>
-			{#if changePassword.error && !currentPwErr && !newPwErr}
-				<ErrorMessage error={changePassword.error} />
-			{/if}
-			<div class="actions">
-				<Button onclick={closePassword} disabled={changePassword.isPending}>Cancel</Button>
-				<Button type="submit" variant="primary" disabled={mismatch} loading={changePassword.isPending}>Change password</Button>
-			</div>
-		</form>
-	{:else}
-		<div class="account">
-			<Button onclick={() => (changingPassword = true)}>Change password…</Button>
-			<LogoutButton />
-		</div>
-	{/if}
-</section>
+<PasswordSettings />
 
 <ConfirmDialog
 	open={confirmRegenerate}
@@ -194,21 +135,10 @@
 		display: grid;
 		gap: var(--space-3);
 	}
-	.pair {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-		align-items: start;
-		gap: var(--space-3);
-	}
 	.actions {
 		display: flex;
 		justify-content: flex-end;
 		gap: var(--space-2);
-	}
-	.account {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-3);
 	}
 	.reveal {
 		display: grid;
