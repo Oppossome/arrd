@@ -190,4 +190,14 @@ describe('DownloadList', () => {
 		expect(within(dialog).getByText('50%')).toBeInTheDocument();
 		expect(within(dialog).getByRole('link', { name: 'IP Geolocation by DB-IP' })).toHaveAttribute('href', 'https://db-ip.com');
 	});
+
+	it('lists two connections to one peer address', async () => {
+		const running = download({ id: 9, progress: progress({ countries: [{ country: 'DE', count: 2 }] }) });
+		const twice = peer({ ip: '198.51.100.7', port: 51413 });
+		mockFetch({ ...queue([running]), 'GET /api/v1/queue/9/peers': () => Response.json([twice, twice]) });
+		renderWithClient(DownloadList, { ondownload: vi.fn() });
+
+		await fireEvent.click(await screen.findByRole('button', { name: 'Show 2 peers' }));
+		expect(await screen.findAllByText('198.51.100.7:51413')).toHaveLength(2);
+	});
 });
