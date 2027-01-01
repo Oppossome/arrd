@@ -93,3 +93,43 @@ func TestLoginSessionsAndRateLimit(t *testing.T) {
 		t.Error("session valid after logout")
 	}
 }
+
+func TestLoginClearsOnlyThatUsersFailures(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	svc := libtest.NewEnv(t, base, "http://unused", libtest.BasicSetup(base), nil).Svc
+	if _, err := svc.Auth.CreateUser(ctx, auth.NewUser{Username: "ana", Password: libtest.TestPassword, Role: auth.RoleRequester}); err != nil {
+		t.Fatal(err)
+	}
+	const client = "10.0.0.3"
+	guess := func(username string) {
+		t.Helper()
+		if _, _, err := svc.Auth.Login(ctx, username, "wrong-password", client); !errors.Is(err, apperr.ErrInvalidCredentials) {
+			t.Fatalf("guess at %s: %v", username, err)
+		}
+	}
+	signIn := func(username string) error {
+		_, _, err := svc.Auth.Login(ctx, username, libtest.TestPassword, client)
+		return err
+	}
+
+	// Signing in clears one's own mistakes, however the name is capitalised.
+	for range auth.LoginMaxFailures - 1 {
+		guess("ANA")
+	}
+	if err := signIn("ana"); err != nil {
+		t.Fatal(err)
+	}
+	// It does not clear guesses at another account.
+	for range auth.LoginMaxFailures - 1 {
+		guess("admin")
+	}
+	if err := signIn("ana"); err != nil {
+		t.Fatal(err)
+	}
+	guess("admin")
+	var rl *apperr.RateLimitedError
+	if err := signIn("admin"); !errors.As(err, &rl) {
+		t.Fatalf("after %d guesses at admin: %v, want rate limit", auth.LoginMaxFailures, err)
+	}
+}

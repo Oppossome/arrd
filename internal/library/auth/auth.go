@@ -110,10 +110,17 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// loginLimiter counts failed logins per client key (IP address).
+// loginLimiter counts failed logins per client key (IP address), remembering
+// which user each was for: signing in forgives only one's own, so a user
+// cannot reset the count while guessing someone else's password.
 type loginLimiter struct {
 	mu       sync.Mutex
-	failures map[string][]time.Time
+	failures map[string][]loginFailure
+}
+
+type loginFailure struct {
+	at       time.Time
+	username string // lowercase: usernames ignore case
 }
 
 func (l *loginLimiter) check(key string, now time.Time) error {
@@ -121,32 +128,38 @@ func (l *loginLimiter) check(key string, now time.Time) error {
 	defer l.mu.Unlock()
 	recent := l.prune(key, now)
 	if len(recent) >= LoginMaxFailures {
-		return &apperr.RateLimitedError{RetryAfter: recent[0].Add(LoginWindow).Sub(now)}
+		return &apperr.RateLimitedError{RetryAfter: recent[0].at.Add(LoginWindow).Sub(now)}
 	}
 	return nil
 }
 
-func (l *loginLimiter) fail(key string, now time.Time) {
+func (l *loginLimiter) fail(key, username string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.failures == nil {
-		l.failures = map[string][]time.Time{}
+		l.failures = map[string][]loginFailure{}
 	}
-	l.failures[key] = append(l.prune(key, now), now)
+	l.failures[key] = append(l.prune(key, now), loginFailure{at: now, username: strings.ToLower(username)})
 }
 
-func (l *loginLimiter) reset(key string) {
+func (l *loginLimiter) forgive(key, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.failures, key)
+	username = strings.ToLower(username)
+	l.keep(key, func(f loginFailure) bool { return f.username != username })
 }
 
 // prune drops failures outside the window; the caller holds the lock.
-func (l *loginLimiter) prune(key string, now time.Time) []time.Time {
-	var kept []time.Time
-	for _, t := range l.failures[key] {
-		if now.Sub(t) < LoginWindow {
-			kept = append(kept, t)
+func (l *loginLimiter) prune(key string, now time.Time) []loginFailure {
+	return l.keep(key, func(f loginFailure) bool { return now.Sub(f.at) < LoginWindow })
+}
+
+// keep drops the failures that wanted rejects; the caller holds the lock.
+func (l *loginLimiter) keep(key string, wanted func(loginFailure) bool) []loginFailure {
+	var kept []loginFailure
+	for _, f := range l.failures[key] {
+		if wanted(f) {
+			kept = append(kept, f)
 		}
 	}
 	if len(kept) == 0 {
@@ -178,11 +191,11 @@ func (s *Service) Login(ctx context.Context, username, password, clientKey strin
 		return "", User{}, err
 	}
 	if !ok || unknown {
-		s.logins.fail(clientKey, now)
+		s.logins.fail(clientKey, username, now)
 		s.log.Warn().Str("client", clientKey).Msg("failed login")
 		return "", User{}, apperr.ErrInvalidCredentials
 	}
-	s.logins.reset(clientKey)
+	s.logins.forgive(clientKey, username)
 	token, err := s.CreateSession(ctx, s.store.Queries, user.ID)
 	if err != nil {
 		return "", User{}, err
