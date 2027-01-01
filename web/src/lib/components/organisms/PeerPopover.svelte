@@ -75,8 +75,8 @@
 							</tr>
 						</thead>
 						<tbody>
-							<!-- Unkeyed: one address can be connected twice (TCP and uTP). -->
-							{#each peers.data as p}
+							<!-- Keyed by position: one address can be connected twice (TCP and uTP). -->
+							{#each peers.data as p, i (i)}
 								<tr>
 									<td><CountryFlag code={p.country} showCode /></td>
 									<td><Text size="sm" mono as="span">{hostPort(p.ip, p.port)}</Text></td>
